@@ -40,7 +40,10 @@ function WaitingItem({ task }: { task: DashTask }) {
     <li className="rounded-xl border bg-card p-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground">{task.contacto_nombre ?? 'Sin contacto'}</p>
+          <p className="text-sm text-muted-foreground">
+            {task.contacto_nombre ?? 'Sin contacto'}
+            {task.origen === 'historial' && <span className="text-xs"> · del historial</span>}
+          </p>
           <p className="font-medium leading-snug">{task.titulo}</p>
         </div>
         <Badge variant={dias >= 3 ? 'warning' : 'secondary'} title={`${dias} días sin respuesta`}>

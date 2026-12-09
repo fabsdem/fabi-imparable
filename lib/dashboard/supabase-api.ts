@@ -2,7 +2,7 @@
 import { supabaseBrowser } from '@/lib/supabase/browser';
 import { localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
-import { ApiError, type DashboardApi, type DashTask, type InboxItem, type Project } from './types';
+import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project } from './types';
 
 const sb = () => supabaseBrowser();
 
@@ -119,6 +119,15 @@ export function supabaseApi(): DashboardApi {
 
     async getQr() {
       return backend<{ qrBase64: string } | { connected: true }>('/api/whatsapp/qr');
+    },
+
+    async scanHistory() {
+      return backend<{ chatsRevisados: number; pendientesCreados: number }>('/api/historial', { method: 'POST' });
+    },
+
+    async lastHistoryScan() {
+      const r = await backend<{ ultimo: HistoryScan | null }>('/api/historial');
+      return r.ultimo;
     },
 
     async signOut() {

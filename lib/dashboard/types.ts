@@ -14,7 +14,20 @@ export type DashTask = Task & {
   ultimo_recordatorio_at: string | null;
   completada_at: string | null;
   created_at: string;
+  origen?: string;
+  notas?: string | null;
 };
+
+export interface HistoryScan {
+  id: string;
+  estado: 'en_curso' | 'terminado' | 'error';
+  chats_revisados: number;
+  chats_con_pendientes: number;
+  pendientes_creados: number;
+  error: string | null;
+  iniciado_at: string;
+  terminado_at: string | null;
+}
 
 export type InboxItem = IncomingMessage & {
   motivo_ia: string | null;
@@ -59,6 +72,9 @@ export interface DashboardApi {
   createProject(nombre: string, color: string): Promise<void>;
   updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado'>>): Promise<void>;
   getQr(): Promise<{ qrBase64: string } | { connected: true }>;
+  /** Revisa el historial de WhatsApp (últimos 30 días) y crea pendientes no urgentes */
+  scanHistory(): Promise<{ chatsRevisados: number; pendientesCreados: number }>;
+  lastHistoryScan(): Promise<HistoryScan | null>;
   signOut(): Promise<void>;
 }
 

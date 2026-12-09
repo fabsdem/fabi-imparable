@@ -33,10 +33,29 @@ export interface WaConnectionEvent {
 
 export type WaEvent = WaMessageEvent | WaConnectionEvent;
 
+/** Chat reciente para la revisión del historial */
+export interface WaChatSummary {
+  chatId: string;
+  name?: string;
+  lastTimestamp: Date | null;
+}
+
+/** Mensaje del historial (solo lo necesario para la IA) */
+export interface WaHistoryMessage {
+  id: string;
+  fromMe: boolean;
+  text: string;          // "[nota de voz]" o "[archivo]" si no hay texto
+  timestamp: Date;
+}
+
 export interface WhatsAppClient {
   sendText(chatId: string, text: string): Promise<{ messageId: string }>;
   /** Descarga el audio de un mensaje y devuelve los bytes */
   downloadAudio(ev: WaMessageEvent): Promise<{ data: Buffer; mimeType: string }>;
+  /** Revisión del historial: chats con actividad, del más reciente al más antiguo */
+  listRecentChats(limit: number): Promise<WaChatSummary[]>;
+  /** Últimos mensajes de un chat desde una fecha, del más antiguo al más reciente */
+  getChatMessages(chatId: string, since: Date, limit: number): Promise<WaHistoryMessage[]>;
   /** Para la pantalla de Ajustes (Etapa 3) */
   getQr(): Promise<{ qrBase64: string } | { connected: true }>;
 }

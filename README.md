@@ -47,6 +47,15 @@ Detalles TDAH en la interfaz:
 
 Las dos últimas usan un 4º prompt (`seguimiento_saliente` en `lib/ai/prompts.json`) que solo se llama con mensajes salientes de 8 letras o más. Ambas se apagan desde Ajustes.
 
+## Revisión del historial (no urgente)
+
+En **Ajustes → Historial**, el botón "Revisar mis últimos 30 días" lee tus chats recientes en WAHA y crea pendientes **no urgentes**: mensajes sin contestar y promesas tuyas van al Backlog, y lo que esperas de otros va a Esperando respuesta. Nada de esto entra a Hoy ni al resumen de la mañana.
+
+- Límites de costo: 30 días, máximo 40 chats, 15 mensajes por chat, sin grupos ni estados, y 1 llamada a `gpt-4o-mini` por chat que tenga texto. Una revisión completa cuesta centavos.
+- Anti-duplicados: cada pendiente se guarda con la clave `chat + tipo` (índice único), así que correrla otra vez no repite nada, ni siquiera lo que ya cerraste.
+- Requiere que la sesión de WAHA tenga el **store de NOWEB** activado desde que se creó (DEPLOY.md, paso 3A.6). Con Evolution todavía no está disponible.
+- Código: `lib/bot/history.ts` (lógica y límites), `lib/bot/history-run.ts`, `app/api/historial/route.ts`, migración `0005_historial.sql`, y el 5º prompt `revision_historial`.
+
 ## Etapa 2: backend
 
 ## Estructura
@@ -63,7 +72,8 @@ supabase/migrations/0001_schema.sql   Esquema de la Etapa 1
 supabase/migrations/0002_etapa2.sql   Columnas de la Etapa 2
 supabase/migrations/0003_etapa3.sql   Letras del Buzón por WhatsApp e interruptores de Ajustes
 supabase/migrations/0004_hechas_liberan_lugar.sql   Las hechas liberan su lugar: máx. 3 pendientes a la vez
-tests/             63 pruebas (vitest)
+supabase/migrations/0005_historial.sql   Revisión del historial: anti-duplicados y registro
+tests/             74 pruebas (vitest)
 app/api/capture/route.ts             Captura rápida desde el dashboard
 app/api/whatsapp/qr/route.ts         QR para Ajustes
 ```

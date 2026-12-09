@@ -60,8 +60,9 @@ Recomiendo **WAHA con el motor NOWEB**: es una sola pieza, gasta menos memoria y
    2. `supabase/migrations/0002_etapa2.sql`
    3. `supabase/migrations/0003_etapa3.sql`
    4. `supabase/migrations/0004_hechas_liberan_lugar.sql` (las tareas hechas liberan su lugar en Hoy)
+   5. `supabase/migrations/0005_historial.sql` (revisión del historial de WhatsApp)
 
-   > Si ya habías corrido 0001 a 0003, solo te falta correr la 0004. No hay que repetir nada.
+   > Si ya corriste algunas, sigue desde la que te falta. No hay que repetir nada.
 
    Cada uno debe terminar en "Success". Los avisos (`NOTICE`) son normales. Si alguno falla, no sigas con el siguiente: copia el error y pásamelo.
 3. **Project Settings → API** (o **API Keys**). Anota:
@@ -91,7 +92,16 @@ Recomiendo **WAHA con el motor NOWEB**: es una sola pieza, gasta menos memoria y
    - `WAHA_DASHBOARD_PASSWORD`: una contraseña tuya.
    - `WAHA_BASE_URL`: la URL del punto 2.
    - `WHATSAPP_HOOK_URL` y `WHATSAPP_HOOK_CUSTOM_HEADERS`: **déjalos para el Paso 5**, todavía no tienes la URL de Vercel.
-5. Espera el despliegue y abre `https://TU-WAHA/dashboard` (usuario y contraseña del punto 4). Debe aparecer la sesión `default`.
+   - **No** agregues `WHATSAPP_START_SESSION` (la sesión se crea en el punto 6).
+5. Espera el despliegue y abre `https://TU-WAHA/dashboard` (usuario y contraseña del punto 4).
+6. **Crea la sesión con historial** (importante, solo se puede hacer al crearla): **Start new session** →
+   - Nombre: `default`
+   - Engine: **NOWEB**
+   - **Store → enabled: sí**, **full sync: no** (guarda unos 3 meses de chats)
+
+   Todavía no escanees el QR: eso es en el Paso 5, cuando el webhook ya apunte a la app.
+
+   > Sin el store, la app funciona igual para mensajes nuevos, pero el botón "Revisar mis últimos 30 días" no podrá leer tus chats. Si ya escaneaste el QR sin store: en el panel de WAHA cierra sesión (Logout), borra la sesión, créala de nuevo con store y vuelve a escanear.
 
 Anota para Vercel: `WAHA_API_URL` = URL del punto 2, `WAHA_API_KEY`. Nombre de la sesión: `default`.
 
@@ -148,7 +158,7 @@ Anota para Vercel: `EVOLUTION_API_URL` = `SERVER_URL`, `EVOLUTION_API_KEY` = `AU
 2. Abre `https://TU-APP.vercel.app` → pon tu correo → abre el enlace mágico **en el mismo dispositivo**.
 3. **Ajustes → WhatsApp:** Proveedor (`WAHA` o `Evolution API`) y nombre (`default` o `fabi`) → **Guardar cambios**.
 4. **Ajustes → Zona horaria** (se propone la de tu navegador) y **hora del resumen** → **Guardar cambios**.
-5. **Mostrar QR** → en tu teléfono: WhatsApp → Dispositivos vinculados → Vincular un dispositivo → escanea.
+5. **Mostrar QR** (en Ajustes de la app o en el panel de WAHA, sesión `default`) → en tu teléfono: WhatsApp → Dispositivos vinculados → Vincular un dispositivo → escanea.
 6. Recarga Ajustes: el estado pasa a **Conectado**.
 
 ✅ **Listo si** el estado dice "Conectado". La app aprende sola tu número con el primer evento.
@@ -195,9 +205,10 @@ Hazlas en orden. Después de cada una, revisa también **Supabase → Table Edit
 | 5 | Desde otro teléfono, escríbete: `¿me confirmas la reunión de mañana a las 10?` | Aparece una tarjeta en el Buzón. Si la IA la marca urgente, te llega con una letra (`ok A`). |
 | 6 | Aprueba desde el dashboard **o** responde `ok A` | La otra persona recibe la respuesta, **sin** 🤖. |
 | 7 | Desde tu teléfono escríbele a alguien: `te mando el contrato el viernes` | `🤖 Anoté tu promesa …` |
-| 8 | Revisa `processed_messages` | Cada `message_id` aparece **una sola vez**. Lo que envió el bot tiene `direccion = saliente_bot`, y ningún mensaje 🤖 aparece como `nota`. No llegan respuestas en cadena. |
+| 8 | Espera unos minutos a que WhatsApp sincronice. Luego, en **Ajustes → Historial**, toca **Revisar mis últimos 30 días** | Aparecen pendientes "del historial" en Backlog o Esperando respuesta, todos no urgentes. Si la corres otra vez, no se repiten. |
+| 9 | Revisa `processed_messages` | Cada `message_id` aparece **una sola vez**. Lo que envió el bot tiene `direccion = saliente_bot`, y ningún mensaje 🤖 aparece como `nota`. No llegan respuestas en cadena. |
 
-Si en la prueba 8 vieras mensajes 🤖 repitiéndose, **apaga el webhook** (borra `WHATSAPP_HOOK_URL` en Railway o pon `"enabled":false` en Evolution) y pásame los últimos 20 registros de `processed_messages`.
+Si en la prueba 9 vieras mensajes 🤖 repitiéndose, **apaga el webhook** (borra `WHATSAPP_HOOK_URL` en Railway o pon `"enabled":false` en Evolution) y pásame los últimos 20 registros de `processed_messages`.
 
 ---
 
@@ -212,6 +223,7 @@ Si en la prueba 8 vieras mensajes 🤖 repitiéndose, **apaga el webhook** (borr
 | El QR no aparece | La app no llega al puente | Revisa `WAHA_API_URL`/`WAHA_API_KEY` (o las de Evolution) en Vercel y que el servicio esté corriendo. |
 | El resumen no llega | Cron sin secreto correcto, hora futura o WhatsApp desconectado | Paso 6.3. `usuarios_para_briefing()` solo incluye cuentas con WhatsApp **Conectado**. |
 | Después de redeplegar el puente hay que escanear otra vez | Falta el volumen persistente | Paso 3A.3. |
+| "Revisar mis últimos 30 días" dice que no pudo leer los chats | La sesión de WAHA se creó sin store | Paso 3A.6: recrear la sesión con store y volver a escanear. |
 
 ## Variables: resumen
 

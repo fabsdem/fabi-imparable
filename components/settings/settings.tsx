@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, ArrowLeft, Check, Loader2, LogOut, Plus, QrCode, RotateCcw } from 'lucide-react';
+import { Archive, ArrowLeft, Check, History, Loader2, LogOut, Plus, QrCode, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import type { SettingsPatch } from '@/lib/dashboard/types';
+import type { HistoryScan, SettingsPatch } from '@/lib/dashboard/types';
 import { useDashboard } from '@/lib/dashboard/use-dashboard';
 import { cn } from '@/lib/utils';
 
@@ -85,6 +85,45 @@ function WhatsAppQr({ estado }: { estado: string }) {
       <Button variant="secondary" onClick={load} disabled={busy}>
         {busy ? <Loader2 className="animate-spin" /> : qr ? <RotateCcw /> : <QrCode />} {qr ? 'Renovar QR' : 'Mostrar QR'}
       </Button>
+    </div>
+  );
+}
+
+function HistoryReview({ disabledReason }: { disabledReason: string | null }) {
+  const disabled = !!disabledReason;
+  const { api } = useDashboard();
+  const [ultimo, setUltimo] = useState<HistoryScan | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { api.lastHistoryScan().then(setUltimo).catch(() => {}); }, [api]);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const r = await api.scanHistory();
+      toast.success(r.pendientesCreados === 0
+        ? `Revisé ${r.chatsRevisados} chats y no encontré pendientes nuevos. 🌿`
+        : `Revisé ${r.chatsRevisados} chats: ${r.pendientesCreados} pendientes nuevos, todos como no urgentes.`, { duration: 8000 });
+      setUltimo(await api.lastHistoryScan());
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  }
+
+  const fecha = (iso: string) => new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <Button variant="secondary" onClick={run} disabled={busy || disabled}>
+        {busy ? <Loader2 className="animate-spin" /> : <History />} {busy ? 'Revisando… (hasta 2 min)' : 'Revisar mis últimos 30 días'}
+      </Button>
+      {disabledReason && <p className="text-xs text-muted-foreground">{disabledReason}</p>}
+      {ultimo && (
+        <p className="text-xs text-muted-foreground">
+          Última revisión: {fecha(ultimo.iniciado_at)} ·{' '}
+          {ultimo.estado === 'terminado' && `${ultimo.chats_revisados} chats, ${ultimo.pendientes_creados} pendientes nuevos`}
+          {ultimo.estado === 'en_curso' && 'en curso'}
+          {ultimo.estado === 'error' && `no se pudo terminar: ${ultimo.error}`}
+        </p>
+      )}
     </div>
   );
 }
@@ -169,6 +208,19 @@ export function SettingsPage() {
           </Row>
         </div>
         {s.wa_estado !== 'conectado' && <WhatsAppQr estado={s.wa_estado} />}
+      </Section>
+
+      <Section
+        title="Historial"
+        description="Busca en tus chats de los últimos 30 días lo que quedó pendiente: mensajes sin contestar, promesas tuyas y cosas que esperas de otros."
+      >
+        <HistoryReview
+          disabledReason={s.wa_provider !== 'waha' ? 'Por ahora solo funciona con WAHA.' : s.wa_estado !== 'conectado' ? 'Primero conecta WhatsApp.' : null}
+        />
+        <p className="text-xs text-muted-foreground">
+          Todo entra como <strong>no urgente</strong> (Backlog o Esperando respuesta), nunca a Hoy ni al resumen de la mañana.
+          Revisa hasta 40 chats sin grupos; cuesta unos centavos de OpenAI. Si la corres otra vez, no repite pendientes.
+        </p>
       </Section>
 
       <Section title="Resumen matutino" description="Tu Top 3, hasta 2 seguimientos y el buzón, en tu chat propio.">

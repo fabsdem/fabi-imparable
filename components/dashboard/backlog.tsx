@@ -74,6 +74,7 @@ export function BacklogColumn({ tasks, projects, hoyLleno }: { tasks: DashTask[]
                       {p && <span className="flex items-center gap-1"><span className="size-1.5 rounded-full" style={{ background: p.color }} />{p.nombre}</span>}
                       {t.fecha_limite && <span>{fechaCorta(t.fecha_limite)}</span>}
                       {t.urgencia === 'alta' && <span className="text-warning">urgente</span>}
+                      {t.origen === 'historial' && <span>del historial</span>}
                     </p>
                   </div>
                   <Button size="icon" variant="ghost" className="opacity-60 group-hover:opacity-100" onClick={() => discard(t)} aria-label="Soltar tarea" title="Soltar">

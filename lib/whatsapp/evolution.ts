@@ -112,6 +112,14 @@ export function evolutionClient(instance: string): WhatsAppClient {
       return { data: Buffer.from(body.base64, 'base64'), mimeType: body.mimetype ?? ev.audio?.mimeType ?? 'audio/ogg' };
     },
 
+    async listRecentChats() {
+      throw new WhatsAppError('La revisión del historial por ahora solo funciona con WAHA.');
+    },
+
+    async getChatMessages() {
+      throw new WhatsAppError('La revisión del historial por ahora solo funciona con WAHA.');
+    },
+
     async getQr() {
       const body = await call(`/instance/connect/${encodeURIComponent(instance)}`, { method: 'GET' });
       if (body?.base64) return { qrBase64: String(body.base64) };
