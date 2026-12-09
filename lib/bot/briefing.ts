@@ -9,7 +9,7 @@ import { sendBot } from './send';
 const db = () => supabaseAdmin();
 
 /**
- * Prepara "Hoy" antes del resumen:
+ * Prepara "Hoy" antes del resumen (máx. 3 pendientes; las hechas no ocupan lugar):
  *  1. Lo que quedó en Hoy de días anteriores se arrastra a hoy (sin marcarlo como atrasado).
  *  2. Si sobran lugares, se suben tareas propias que vencen en ≤ 2 días o son urgentes.
  *  Nunca pasa de 3 (lo garantiza promover_a_hoy en la base de datos).

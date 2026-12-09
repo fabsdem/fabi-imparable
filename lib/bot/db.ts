@@ -56,10 +56,10 @@ export async function todayTasks(ctx: UserCtx): Promise<Task[]> {
   return (data ?? []) as Task[];
 }
 
-/** Lugares ocupados hoy (pendientes + hechas): el máximo diario es 3. */
+/** Lugares ocupados en Hoy: solo las pendientes (las hechas liberan su lugar). Máximo 3 a la vez. */
 export async function todayOccupied(ctx: UserCtx): Promise<number> {
   const { count, error } = await db().from('tasks').select('id', { count: 'exact', head: true })
-    .eq('user_id', ctx.userId).eq('hoy_fecha', ctx.today).in('estado', ['hoy', 'hecha']);
+    .eq('user_id', ctx.userId).eq('hoy_fecha', ctx.today).eq('estado', 'hoy');
   if (error) throw error;
   return count ?? 0;
 }

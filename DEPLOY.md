@@ -59,6 +59,9 @@ Recomiendo **WAHA con el motor NOWEB**: es una sola pieza, gasta menos memoria y
    1. `supabase/migrations/0001_schema.sql`
    2. `supabase/migrations/0002_etapa2.sql`
    3. `supabase/migrations/0003_etapa3.sql`
+   4. `supabase/migrations/0004_hechas_liberan_lugar.sql` (las tareas hechas liberan su lugar en Hoy)
+
+   > Si ya habías corrido 0001 a 0003, solo te falta correr la 0004. No hay que repetir nada.
 
    Cada uno debe terminar en "Success". Los avisos (`NOTICE`) son normales. Si alguno falla, no sigas con el siguiente: copia el error y pásamelo.
 3. **Project Settings → API** (o **API Keys**). Anota:

@@ -35,7 +35,7 @@ function task(p: Partial<DashTask>): DashTask {
 
 const tasks: DashTask[] = [
   task({ titulo: 'Pagar el impuesto predial', primer_paso: 'Abrir la app del banco y buscar el recibo del predial', urgencia: 'alta', estado: 'hoy', hoy_fecha: today, hoy_slot: 1, project_id: 'p1', fecha_limite: addDays(today, 1), es_micro: true }),
-  task({ titulo: 'Enviar la presentación a Mark', primer_paso: 'Abrir la carpeta Presentaciones y adjuntar el archivo al chat', estado: 'hecha', hoy_fecha: today, hoy_slot: 2, project_id: 'p2', completada_at: ago(0, 1), focus_minutos_total: 25 }),
+  task({ titulo: 'Enviar la presentación a Mark', primer_paso: 'Abrir la carpeta Presentaciones y adjuntar el archivo al chat', estado: 'hecha', hoy_fecha: today, project_id: 'p2', completada_at: ago(0, 1), focus_minutos_total: 25 }),
   task({ titulo: 'Pedir cita con la dermatóloga', primer_paso: 'Buscar el número de la clínica en tus contactos', estado: 'hoy', hoy_fecha: today, hoy_slot: 3, project_id: 'p3', es_micro: true }),
   task({ tipo: 'seguimiento', estado: 'esperando', titulo: 'Recibir el contrato firmado', contacto_nombre: 'Lucía', contacto_jid: '57300@s.whatsapp.net', esperando_desde: ago(4), recordatorio_borrador: 'Hola Lucía, ¿cómo vas con el contrato? Si te ayuda, te lo reenvío para firmarlo hoy.', project_id: 'p2' }),
   task({ tipo: 'seguimiento', estado: 'esperando', titulo: 'Recibir la factura de noviembre', contacto_nombre: 'Contador', contacto_jid: '57301@s.whatsapp.net', esperando_desde: ago(1), recordatorio_borrador: 'Hola, ¿me compartes la factura de noviembre cuando puedas?', contacto_respondio_at: ago(0, 2) }),
@@ -74,10 +74,10 @@ export function demoApi(): DashboardApi {
   return {
     async load() { return structuredClone(data); },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },
-    async completeTask(id) { Object.assign(find(id), { estado: 'hecha', completada_at: new Date().toISOString() }); emit(); },
+    async completeTask(id) { Object.assign(find(id), { estado: 'hecha', hoy_slot: null, completada_at: new Date().toISOString() }); emit(); },
     async postponeTask(id) { const t = find(id); Object.assign(t, { estado: 'backlog', hoy_fecha: null, hoy_slot: null, veces_pospuesta: t.veces_pospuesta + 1 }); emit(); },
     async promoteTask(id) {
-      const used = new Set(data.tasks.filter((t) => t.hoy_fecha === today && ['hoy', 'hecha'].includes(t.estado)).map((t) => t.hoy_slot));
+      const used = new Set(data.tasks.filter((t) => t.hoy_fecha === today && t.estado === 'hoy').map((t) => t.hoy_slot));
       const slot = [1, 2, 3].find((s) => !used.has(s));
       if (!slot) return null;
       Object.assign(find(id), { estado: 'hoy', hoy_fecha: today, hoy_slot: slot }); emit(); return slot;

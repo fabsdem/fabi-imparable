@@ -31,13 +31,13 @@ export async function runCommand(ctx: UserCtx, cmd: Command): Promise<string> {
       const task = await taskInSlot(ctx, cmd.slot);
       if (!task) return `No hay nada pendiente en el lugar ${cmd.slot}. Escribe "lista" para ver tu Top 3.`;
       const { error } = await db().from('tasks')
-        .update({ estado: 'hecha', completada_at: new Date().toISOString() })
+        .update({ estado: 'hecha', hoy_slot: null, completada_at: new Date().toISOString() })
         .eq('id', task.id);
       if (error) throw error;
       const restantes = (await todayTasks(ctx)).length;
       const cola = restantes === 0
-        ? 'Hoy está completo. Lo que hagas ahora es extra.'
-        : `Te ${restantes === 1 ? 'queda 1' : `quedan ${restantes}`}.`;
+        ? 'Terminaste lo de Hoy. Si te provoca, sube otra; si no, descansa.'
+        : `Te ${restantes === 1 ? 'queda 1' : `quedan ${restantes}`}, y hay un lugar libre si quieres sumar otra.`;
       return `${validacionPositiva()} "${task.titulo}" ${cola}`;
     }
 

@@ -86,17 +86,41 @@ function TodayCard({ task, defaultMinutes }: { task: DashTask; defaultMinutes: n
   );
 }
 
-export function TodayColumn({ slots, defaultMinutes }: { slots: (DashTask | null)[]; defaultMinutes: number }) {
-  const ocupados = slots.filter(Boolean).length;
-  const hechas = slots.filter((t) => t?.estado === 'hecha').length;
+/** Las hechas de hoy: no ocupan lugar, pero se ven (dopamina). */
+function DoneToday({ tasks }: { tasks: DashTask[] }) {
+  const minutos = tasks.reduce((acc, t) => acc + t.focus_minutos_total, 0);
+  return (
+    <div className="mt-1">
+      <p className="mb-2 flex items-center gap-2 text-sm text-primary">
+        <Check className="size-4" strokeWidth={3} />
+        {tasks.length === 1 ? '1 hecha hoy' : `${tasks.length} hechas hoy`}
+        {minutos > 0 && <span className="text-muted-foreground">· {minutos} min de foco</span>}
+      </p>
+      <ul className="flex flex-col gap-1">
+        {tasks.map((t) => (
+          <li key={t.id} className="truncate text-sm text-muted-foreground line-through decoration-muted-foreground/50">
+            {t.titulo}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function TodayColumn({ slots, hechas, defaultMinutes }: { slots: (DashTask | null)[]; hechas: DashTask[]; defaultMinutes: number }) {
+  const pendientes = slots.filter(Boolean).length;
   return (
     <section aria-labelledby="hoy-title" className="flex flex-col gap-3">
       <header className="flex items-baseline justify-between">
         <h2 id="hoy-title" className="text-lg font-semibold">Hoy</h2>
-        <span className="text-sm text-muted-foreground tabular-nums">{ocupados}/{MAX_HOY}</span>
+        <span className="text-sm text-muted-foreground tabular-nums" title="Pendientes a la vez (máximo 3)">
+          {pendientes}/{MAX_HOY}
+        </span>
       </header>
-      {hechas === MAX_HOY && (
-        <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">Hoy está completo. Lo que hagas ahora es extra. 🌿</p>
+      {pendientes === 0 && hechas.length > 0 && (
+        <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
+          Terminaste lo de Hoy. 🌿 Si te provoca, sube otra del backlog; si no, descansa.
+        </p>
       )}
       {slots.map((t, i) =>
         t ? (
@@ -109,6 +133,7 @@ export function TodayColumn({ slots, defaultMinutes }: { slots: (DashTask | null
           </div>
         ),
       )}
+      {hechas.length > 0 && <DoneToday tasks={hechas} />}
     </section>
   );
 }

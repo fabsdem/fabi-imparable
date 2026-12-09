@@ -56,7 +56,8 @@ export function supabaseApi(): DashboardApi {
     },
 
     async completeTask(id) {
-      check(await sb().from('tasks').update({ estado: 'hecha', completada_at: new Date().toISOString() }).eq('id', id));
+      // La base de datos también libera el lugar sola (migración 0004)
+      check(await sb().from('tasks').update({ estado: 'hecha', hoy_slot: null, completada_at: new Date().toISOString() }).eq('id', id));
     },
 
     async postponeTask(id) {
