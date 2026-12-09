@@ -1,0 +1,268 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import { Archive, ArrowLeft, Check, Loader2, LogOut, Plus, QrCode, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import type { SettingsPatch } from '@/lib/dashboard/types';
+import { useDashboard } from '@/lib/dashboard/use-dashboard';
+import { cn } from '@/lib/utils';
+
+const COLORES = ['#a1a1aa', '#7dd3c0', '#c4b5fd', '#fcd34d', '#fda4af', '#93c5fd'];
+
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-4 border-b py-8 md:grid-cols-[14rem_1fr]">
+      <div>
+        <h2 className="font-semibold">{title}</h2>
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      </div>
+      <div className="flex flex-col gap-4">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function ToggleRow({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <Label htmlFor={id}>{label}</Label>
+        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+      </div>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+function WhatsAppQr({ estado }: { estado: string }) {
+  const { api } = useDashboard();
+  const [qr, setQr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    setBusy(true);
+    try {
+      const r = await api.getQr();
+      if ('connected' in r) { setQr(null); toast.success('WhatsApp ya está conectado.'); } else setQr(r.qrBase64);
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  }
+
+  // El QR caduca: mientras esté visible y no conecte, se renueva cada 20 s
+  useEffect(() => {
+    if (!qr || estado === 'conectado') return;
+    const id = setInterval(load, 20_000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qr, estado]);
+
+  useEffect(() => { if (estado === 'conectado') setQr(null); }, [estado]);
+
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {qr && (
+        <div className="rounded-xl bg-white p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={qr.startsWith('data:') ? qr : `data:image/png;base64,${qr}`} alt="Código QR de WhatsApp" className="size-56" />
+        </div>
+      )}
+      {qr && <p className="text-xs text-muted-foreground">WhatsApp → Dispositivos vinculados → Vincular un dispositivo.</p>}
+      <Button variant="secondary" onClick={load} disabled={busy}>
+        {busy ? <Loader2 className="animate-spin" /> : qr ? <RotateCcw /> : <QrCode />} {qr ? 'Renovar QR' : 'Mostrar QR'}
+      </Button>
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  const { api, data } = useDashboard();
+  const [form, setForm] = useState<SettingsPatch | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [nuevo, setNuevo] = useState('');
+  const zonas = useMemo(() => (typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []), []);
+
+  useEffect(() => {
+    if (!data || form) return;
+    const s = data.settings;
+    const navegador = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    setForm({
+      display_name: s.display_name ?? '',
+      timezone: s.timezone === 'UTC' ? navegador : s.timezone, // primer uso: proponer la del navegador
+      morning_briefing_time: s.morning_briefing_time.slice(0, 5),
+      briefing_activo: s.briefing_activo,
+      tono_respuestas: s.tono_respuestas,
+      firma: s.firma ?? '',
+      focus_minutos_default: s.focus_minutos_default,
+      wa_provider: s.wa_provider,
+      wa_instance_name: s.wa_instance_name ?? '',
+      aprobar_por_whatsapp: s.aprobar_por_whatsapp,
+      detectar_promesas: s.detectar_promesas,
+    });
+  }, [data, form]);
+
+  if (!data || !form) {
+    return <div className="flex h-dvh items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
+  }
+
+  const set = <K extends keyof SettingsPatch>(k: K, v: SettingsPatch[K]) => setForm((f) => ({ ...f!, [k]: v }));
+  const s = data.settings;
+
+  async function save() {
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        ...form,
+        firma: form!.firma?.trim() || null,
+        display_name: form!.display_name?.trim() || null,
+        wa_instance_name: form!.wa_instance_name?.trim() || null,
+      });
+      toast.success('Guardado.');
+    } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
+  }
+
+  async function addProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!nuevo.trim()) return;
+    try {
+      await api.createProject(nuevo.trim(), COLORES[data!.projects.length % COLORES.length]);
+      setNuevo('');
+    } catch (err) { toast.error((err as Error).message); }
+  }
+
+  const estadoBadge = s.wa_estado === 'conectado'
+    ? <Badge>Conectado</Badge>
+    : s.wa_estado === 'esperando_qr' ? <Badge variant="warning">Esperando QR</Badge> : <Badge variant="destructive">Desconectado</Badge>;
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 pb-24 pt-6">
+      <header className="flex items-center gap-2">
+        <Button asChild size="icon" variant="ghost" aria-label="Volver"><Link href="/"><ArrowLeft /></Link></Button>
+        <h1 className="text-xl font-semibold">Ajustes</h1>
+      </header>
+
+      <Section title="WhatsApp" description="El puente (Evolution API o WAHA) conecta tu número.">
+        <div className="flex items-center gap-2 text-sm">Estado: {estadoBadge}</div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Row label="Proveedor" htmlFor="prov">
+            <NativeSelect id="prov" value={form.wa_provider} onChange={(e) => set('wa_provider', e.target.value as 'evolution' | 'waha')}>
+              <option value="evolution">Evolution API</option>
+              <option value="waha">WAHA</option>
+            </NativeSelect>
+          </Row>
+          <Row label="Nombre de la instancia o sesión" htmlFor="inst" hint="Igual que en el puente.">
+            <Input id="inst" value={form.wa_instance_name ?? ''} onChange={(e) => set('wa_instance_name', e.target.value)} />
+          </Row>
+        </div>
+        {s.wa_estado !== 'conectado' && <WhatsAppQr estado={s.wa_estado} />}
+      </Section>
+
+      <Section title="Resumen matutino" description="Tu Top 3, hasta 2 seguimientos y el buzón, en tu chat propio.">
+        <ToggleRow id="brief" label="Enviar resumen cada mañana" hint="Llega con 🤖 al inicio." checked={!!form.briefing_activo} onChange={(v) => set('briefing_activo', v)} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Row label="Hora" htmlFor="hora">
+            <Input id="hora" type="time" value={form.morning_briefing_time ?? '07:30'} onChange={(e) => set('morning_briefing_time', e.target.value)} />
+          </Row>
+          <Row label="Zona horaria" htmlFor="tz">
+            <NativeSelect id="tz" value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
+              {(zonas.includes(form.timezone!) ? zonas : [form.timezone!, ...zonas]).map((z) => <option key={z} value={z}>{z}</option>)}
+            </NativeSelect>
+          </Row>
+        </div>
+        <Row label="Cómo te llamo" htmlFor="nombre">
+          <Input id="nombre" value={form.display_name ?? ''} onChange={(e) => set('display_name', e.target.value)} placeholder="Fabi" />
+        </Row>
+      </Section>
+
+      <Section title="Respuestas" description="Cómo suenan los borradores del Buzón.">
+        <Row label="Tono" htmlFor="tono" hint="Ej.: cálido, breve y directo. Los borradores siempre van en el idioma de quien te escribe.">
+          <Textarea id="tono" value={form.tono_respuestas ?? ''} onChange={(e) => set('tono_respuestas', e.target.value)} rows={2} />
+        </Row>
+        <Row label="Firma (opcional)" htmlFor="firma">
+          <Input id="firma" value={form.firma ?? ''} onChange={(e) => set('firma', e.target.value)} placeholder="— Fabi" />
+        </Row>
+        <ToggleRow id="aprobarwa" label="Aprobar lo urgente desde WhatsApp" hint='Te llega al chat propio con una letra: "ok A", "editar A tu texto" o "no A".'
+          checked={!!form.aprobar_por_whatsapp} onChange={(v) => set('aprobar_por_whatsapp', v)} />
+        <ToggleRow id="promesas" label="Detectar promesas y esperas" hint='Si escribes "te lo mando mañana" se crea la tarea; si pides algo, se crea un seguimiento.'
+          checked={!!form.detectar_promesas} onChange={(v) => set('detectar_promesas', v)} />
+      </Section>
+
+      <Section title="Foco" description="Duración preferida del temporizador.">
+        <div className="flex gap-2" role="radiogroup" aria-label="Minutos de foco">
+          {[15, 25].map((m) => (
+            <Button key={m} role="radio" aria-checked={form.focus_minutos_default === m}
+              variant={form.focus_minutos_default === m ? 'secondary' : 'ghost'} onClick={() => set('focus_minutos_default', m)}>
+              {form.focus_minutos_default === m && <Check />} {m} min
+            </Button>
+          ))}
+        </div>
+      </Section>
+
+      <div className="sticky bottom-4 mt-6 flex justify-end">
+        <Button size="lg" onClick={save} disabled={saving} className="shadow-lg">
+          {saving && <Loader2 className="animate-spin" />} Guardar cambios
+        </Button>
+      </div>
+
+      <Section title="Proyectos" description="La IA los usa para ordenar tus notas. Se guardan al momento.">
+        <ul className="flex flex-col divide-y rounded-xl border bg-card">
+          {data.projects.filter((p) => !p.archivado).map((p) => (
+            <li key={p.id} className="flex items-center gap-2 px-3 py-2">
+              <button
+                aria-label={`Cambiar color de ${p.nombre}`}
+                className="size-4 shrink-0 rounded-full ring-offset-2 ring-offset-card hover:ring-2 hover:ring-ring"
+                style={{ background: p.color }}
+                onClick={() => api.updateProject(p.id, { color: COLORES[(COLORES.indexOf(p.color) + 1) % COLORES.length] })}
+              />
+              <Input
+                defaultValue={p.nombre}
+                aria-label="Nombre del proyecto"
+                className="h-8 border-transparent bg-transparent px-1 focus-visible:border-input"
+                onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== p.nombre) api.updateProject(p.id, { nombre: v }).catch((err) => toast.error(err.message)); }}
+              />
+              <Button size="icon" variant="ghost" aria-label={`Archivar ${p.nombre}`} title="Archivar" onClick={() => api.updateProject(p.id, { archivado: true })}>
+                <Archive />
+              </Button>
+            </li>
+          ))}
+          {data.projects.filter((p) => !p.archivado).length === 0 && <li className="px-3 py-3 text-sm text-muted-foreground">Aún no hay proyectos.</li>}
+        </ul>
+        <form onSubmit={addProject} className="flex gap-2">
+          <Input value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Nuevo proyecto" aria-label="Nuevo proyecto" maxLength={60} />
+          <Button type="submit" variant="secondary" disabled={!nuevo.trim()}><Plus /> Agregar</Button>
+        </form>
+        {data.projects.some((p) => p.archivado) && (
+          <details className="text-sm text-muted-foreground">
+            <summary className="cursor-pointer">Archivados</summary>
+            <ul className="mt-2 flex flex-col gap-1">
+              {data.projects.filter((p) => p.archivado).map((p) => (
+                <li key={p.id} className="flex items-center gap-2">
+                  {p.nombre}
+                  <Button size="sm" variant="link" onClick={() => api.updateProject(p.id, { archivado: false })}>Restaurar</Button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Section>
+
+      <div className={cn('pt-8')}>
+        <Button variant="ghost" onClick={() => api.signOut()}><LogOut /> Cerrar sesión</Button>
+      </div>
+    </div>
+  );
+}

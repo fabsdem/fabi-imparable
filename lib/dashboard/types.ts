@@ -1,0 +1,65 @@
+import type { IncomingMessage, Task, UserSettings } from '@/lib/types';
+
+export interface Project {
+  id: string;
+  nombre: string;
+  color: string;
+  archivado: boolean;
+  orden: number;
+}
+
+export type DashTask = Task & {
+  focus_minutos_total: number;
+  contacto_respondio_at: string | null;
+  ultimo_recordatorio_at: string | null;
+  completada_at: string | null;
+  created_at: string;
+};
+
+export type InboxItem = IncomingMessage & {
+  motivo_ia: string | null;
+  idioma: string | null;
+  recibido_at: string;
+  error_detalle: string | null;
+};
+
+export interface DashboardData {
+  settings: UserSettings;
+  projects: Project[];
+  tasks: DashTask[];
+  inbox: InboxItem[];
+}
+
+export type InboxAction =
+  | { action: 'approve'; incomingId: string }
+  | { action: 'edit'; incomingId: string; text: string }
+  | { action: 'discard'; incomingId: string }
+  | { action: 'convert'; incomingId: string; task?: { tipo: 'accion_propia' | 'seguimiento'; titulo: string; primer_paso: string } };
+
+export type SettingsPatch = Partial<Pick<UserSettings,
+  'display_name' | 'timezone' | 'morning_briefing_time' | 'briefing_activo' | 'tono_respuestas' | 'firma'
+  | 'focus_minutos_default' | 'wa_provider' | 'wa_instance_name' | 'aprobar_por_whatsapp' | 'detectar_promesas'
+  | 'modo_baja_energia' | 'modo_baja_energia_fecha'>>;
+
+/** Todo lo que la interfaz puede hacer. Hay una versión real (Supabase) y una demo. */
+export interface DashboardApi {
+  load(): Promise<DashboardData>;
+  subscribe(onChange: () => void): () => void;
+  completeTask(id: string): Promise<void>;
+  postponeTask(id: string): Promise<void>;
+  /** Devuelve el lugar asignado o null si Hoy ya tiene 3 */
+  promoteTask(id: string): Promise<number | null>;
+  discardTask(id: string): Promise<void>;
+  addFocusMinutes(id: string, minutes: number): Promise<void>;
+  closeFollowup(id: string): Promise<void>;
+  remind(taskId: string, text: string): Promise<void>;
+  inbox(action: InboxAction): Promise<void>;
+  capture(text: string): Promise<string>;
+  updateSettings(patch: SettingsPatch): Promise<void>;
+  createProject(nombre: string, color: string): Promise<void>;
+  updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado'>>): Promise<void>;
+  getQr(): Promise<{ qrBase64: string } | { connected: true }>;
+  signOut(): Promise<void>;
+}
+
+export class ApiError extends Error {}

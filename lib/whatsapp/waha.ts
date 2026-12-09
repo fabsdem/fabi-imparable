@@ -1,0 +1,101 @@
+/**
+ * Adaptador para WAHA (WhatsApp HTTP API).
+ * Webhook: suscribir SOLO el evento "message.any" (incluye los propios) y "session.status".
+ * Envío:   POST {WAHA_API_URL}/api/sendText  { session, chatId, text }  (header X-Api-Key)
+ * ⚠️ Verificar nombres de campos contra la versión y el engine desplegados (Etapa 4).
+ */
+import { env } from '@/lib/env';
+import { isGroupJid, isStatusOrBroadcastJid } from './jid';
+import { WhatsAppError, type WaEvent, type WaMessageEvent, type WhatsAppClient } from './types';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Any = any;
+
+export function isWahaPayload(body: Any): boolean {
+  return !!body && typeof body === 'object' && 'session' in body && 'payload' in body && 'event' in body;
+}
+
+function serializedId(id: Any): string | undefined {
+  if (!id) return undefined;
+  if (typeof id === 'string') return id;
+  return id._serialized ?? id.id ?? undefined;
+}
+
+export function parseWahaWebhook(body: Any): WaEvent | null {
+  const event = String(body.event ?? '');
+  const instance = String(body.session ?? '');
+  const ownerJid: string | undefined = body.me?.id ?? undefined;
+
+  if (event === 'session.status') {
+    const status = String(body.payload?.status ?? '');
+    const estado = status === 'WORKING' ? 'conectado' : status === 'SCAN_QR_CODE' ? 'esperando_qr' : 'desconectado';
+    return { type: 'connection', provider: 'waha', instance, estado, ownerJid };
+  }
+  if (event !== 'message' && event !== 'message.any') return null;
+
+  const p = body.payload ?? {};
+  const messageId = serializedId(p.id);
+  if (!messageId) return null;
+
+  const fromMe = !!p.fromMe;
+  const chatId: string = String(fromMe ? p.to : p.from);
+  const mime: string = p.media?.mimetype ?? '';
+  const isAudio = !!p.hasMedia && (mime.startsWith('audio/') || p._data?.type === 'ptt');
+  const text: string | undefined = typeof p.body === 'string' && p.body.trim() ? p.body.trim() : undefined;
+  const kind: WaMessageEvent['kind'] = isAudio ? 'audio' : text ? 'text' : 'other';
+
+  const ts = Number(p.timestamp);
+  return {
+    type: 'message',
+    provider: 'waha',
+    instance,
+    messageId,
+    chatId,
+    chatAltId: p._data?.key?.remoteJidAlt ?? undefined,
+    fromMe,
+    isGroup: isGroupJid(chatId) || !!p.participant,
+    isStatusOrBroadcast: isStatusOrBroadcastJid(chatId),
+    senderName: p._data?.notifyName ?? p._data?.pushName ?? p._data?.Info?.PushName ?? undefined,
+    kind,
+    text: isAudio ? undefined : text,
+    audio: isAudio ? { mimeType: mime || 'audio/ogg', url: p.media?.url ?? undefined } : undefined,
+    ownerJid,
+    timestamp: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : new Date(),
+  };
+}
+
+export function wahaClient(session: string): WhatsAppClient {
+  const base = env.wahaUrl;
+  const headers = { 'Content-Type': 'application/json', 'X-Api-Key': env.wahaKey };
+
+  return {
+    async sendText(chatId, text) {
+      const res = await fetch(`${base}/api/sendText`, {
+        method: 'POST', headers, cache: 'no-store',
+        body: JSON.stringify({ session, chatId, text }),
+      });
+      const body: Any = await res.json().catch(() => null);
+      if (!res.ok) throw new WhatsAppError(`WAHA sendText respondió ${res.status}`, res.status, body);
+      const messageId = serializedId(body?.id) ?? serializedId(body?.key?.id) ?? body?._data?.id?._serialized;
+      if (!messageId) throw new WhatsAppError('WAHA no devolvió id del mensaje', 200, body);
+      return { messageId };
+    },
+
+    async downloadAudio(ev) {
+      if (!ev.audio?.url) throw new WhatsAppError('WAHA no descargó el audio (media.url vacío). Revisa la config de medios.');
+      const res = await fetch(ev.audio.url, { headers: { 'X-Api-Key': env.wahaKey }, cache: 'no-store' });
+      if (!res.ok) throw new WhatsAppError(`WAHA media respondió ${res.status}`, res.status);
+      return { data: Buffer.from(await res.arrayBuffer()), mimeType: ev.audio.mimeType };
+    },
+
+    async getQr() {
+      const res = await fetch(`${base}/api/${encodeURIComponent(session)}/auth/qr?format=image`, {
+        headers: { ...headers, Accept: 'application/json' }, cache: 'no-store',
+      });
+      if (res.status === 422 || res.status === 400) return { connected: true };
+      const body: Any = await res.json().catch(() => null);
+      if (!res.ok || !body?.data) throw new WhatsAppError(`WAHA QR respondió ${res.status}`, res.status, body);
+      return { qrBase64: `data:${body.mimetype ?? 'image/png'};base64,${body.data}` };
+    },
+  };
+}

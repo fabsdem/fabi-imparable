@@ -1,0 +1,73 @@
+export type WaProviderName = 'evolution' | 'waha';
+export type TaskTipo = 'accion_propia' | 'seguimiento' | 'backlog';
+export type TaskEstado = 'backlog' | 'hoy' | 'esperando' | 'hecha' | 'descartada';
+export type Urgencia = 'baja' | 'media' | 'alta';
+
+export interface UserSettings {
+  user_id: string;
+  display_name: string | null;
+  timezone: string;
+  morning_briefing_time: string;
+  briefing_activo: boolean;
+  ultimo_briefing_fecha: string | null;
+  tono_respuestas: string;
+  firma: string | null;
+  idioma_base: string;
+  modo_baja_energia: boolean;
+  modo_baja_energia_fecha: string | null;
+  focus_minutos_default: number;
+  wa_provider: WaProviderName;
+  wa_instance_name: string | null;
+  wa_own_jid: string | null;
+  wa_own_lid: string | null;
+  wa_estado: 'desconectado' | 'esperando_qr' | 'conectado';
+  aprobar_por_whatsapp: boolean;
+  detectar_promesas: boolean;
+}
+
+export interface Task {
+  id: string;
+  user_id: string;
+  project_id: string | null;
+  tipo: TaskTipo;
+  estado: TaskEstado;
+  titulo: string;
+  primer_paso: string | null;
+  urgencia: Urgencia;
+  fecha_limite: string | null;
+  es_micro: boolean;
+  hoy_fecha: string | null;
+  hoy_slot: number | null;
+  contacto_nombre: string | null;
+  contacto_jid: string | null;
+  esperando_desde: string | null;
+  recordatorio_borrador: string | null;
+  recordatorios_enviados: number;
+  veces_pospuesta: number;
+}
+
+export interface IncomingMessage {
+  id: string;
+  user_id: string;
+  provider: WaProviderName;
+  wa_message_id: string;
+  chat_jid: string;
+  sender_jid: string;
+  sender_nombre: string | null;
+  texto_original: string | null;
+  transcripcion: string | null;
+  borrador: string | null;
+  texto_final: string | null;
+  estado: 'pendiente' | 'enviado' | 'descartado' | 'convertido' | 'ignorado' | 'error';
+  prioridad: 'normal' | 'alta';
+  codigo_wa: string | null;
+  sugerencia_tarea: { tipo: 'accion_propia' | 'seguimiento'; titulo: string; primer_paso: string } | null;
+}
+
+/** Contexto de una usuaria durante el procesamiento de un evento. */
+export interface UserCtx {
+  userId: string;
+  settings: UserSettings;
+  /** Fecha local de la usuaria (YYYY-MM-DD) */
+  today: string;
+}

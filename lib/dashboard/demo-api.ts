@@ -1,0 +1,110 @@
+'use client';
+/** Datos de ejemplo en memoria para ver el diseño sin Supabase (NEXT_PUBLIC_DEMO=1). */
+import { addDays, localDate } from '@/lib/dates';
+import type { UserSettings } from '@/lib/types';
+import type { DashboardApi, DashboardData, DashTask, InboxItem, Project } from './types';
+
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const today = localDate(tz);
+const ago = (days: number, hours = 0) => new Date(Date.now() - days * 864e5 - hours * 36e5).toISOString();
+
+const settings: UserSettings = {
+  user_id: 'demo', display_name: 'Fabi', timezone: tz, morning_briefing_time: '07:30:00', briefing_activo: true,
+  ultimo_briefing_fecha: today, tono_respuestas: 'cálido, breve y directo; sin formalidades innecesarias', firma: null,
+  idioma_base: 'es', modo_baja_energia: false, modo_baja_energia_fecha: null, focus_minutos_default: 25,
+  wa_provider: 'evolution', wa_instance_name: 'fabi', wa_own_jid: '5215512345678@s.whatsapp.net', wa_own_lid: null,
+  wa_estado: 'conectado', aprobar_por_whatsapp: true, detectar_promesas: true,
+};
+
+const projects: Project[] = [
+  { id: 'p1', nombre: 'Casa', color: '#a1a1aa', archivado: false, orden: 0 },
+  { id: 'p2', nombre: 'Trabajo', color: '#7dd3c0', archivado: false, orden: 1 },
+  { id: 'p3', nombre: 'Salud', color: '#c4b5fd', archivado: false, orden: 2 },
+];
+
+let n = 0;
+function task(p: Partial<DashTask>): DashTask {
+  return {
+    id: `t${++n}`, user_id: 'demo', project_id: null, tipo: 'accion_propia', estado: 'backlog', titulo: '', primer_paso: null,
+    urgencia: 'media', fecha_limite: null, es_micro: false, hoy_fecha: null, hoy_slot: null, contacto_nombre: null,
+    contacto_jid: null, esperando_desde: null, recordatorio_borrador: null, recordatorios_enviados: 0, veces_pospuesta: 0,
+    focus_minutos_total: 0, contacto_respondio_at: null, ultimo_recordatorio_at: null, completada_at: null, created_at: ago(n),
+    ...p,
+  };
+}
+
+const tasks: DashTask[] = [
+  task({ titulo: 'Pagar el impuesto predial', primer_paso: 'Abrir la app del banco y buscar el recibo del predial', urgencia: 'alta', estado: 'hoy', hoy_fecha: today, hoy_slot: 1, project_id: 'p1', fecha_limite: addDays(today, 1), es_micro: true }),
+  task({ titulo: 'Enviar la presentación a Mark', primer_paso: 'Abrir la carpeta Presentaciones y adjuntar el archivo al chat', estado: 'hecha', hoy_fecha: today, hoy_slot: 2, project_id: 'p2', completada_at: ago(0, 1), focus_minutos_total: 25 }),
+  task({ titulo: 'Pedir cita con la dermatóloga', primer_paso: 'Buscar el número de la clínica en tus contactos', estado: 'hoy', hoy_fecha: today, hoy_slot: 3, project_id: 'p3', es_micro: true }),
+  task({ tipo: 'seguimiento', estado: 'esperando', titulo: 'Recibir el contrato firmado', contacto_nombre: 'Lucía', contacto_jid: '57300@s.whatsapp.net', esperando_desde: ago(4), recordatorio_borrador: 'Hola Lucía, ¿cómo vas con el contrato? Si te ayuda, te lo reenvío para firmarlo hoy.', project_id: 'p2' }),
+  task({ tipo: 'seguimiento', estado: 'esperando', titulo: 'Recibir la factura de noviembre', contacto_nombre: 'Contador', contacto_jid: '57301@s.whatsapp.net', esperando_desde: ago(1), recordatorio_borrador: 'Hola, ¿me compartes la factura de noviembre cuando puedas?', contacto_respondio_at: ago(0, 2) }),
+  task({ tipo: 'seguimiento', estado: 'esperando', titulo: 'Confirmar fecha de la mudanza', contacto_nombre: 'Andrés', esperando_desde: ago(9), recordatorio_borrador: '¡Hola Andrés! ¿Ya tienes la fecha de la mudanza?' }),
+  task({ titulo: 'Renovar el pasaporte', primer_paso: 'Abrir la página de citas y buscar la sección de pasaportes', project_id: 'p1', fecha_limite: addDays(today, 20) }),
+  task({ titulo: 'Ordenar fotos del viaje', primer_paso: 'Crear una carpeta llamada Viaje en el escritorio', urgencia: 'baja', es_micro: true }),
+  task({ titulo: 'Preparar el informe trimestral', primer_paso: 'Abrir la plantilla del informe anterior', project_id: 'p2', urgencia: 'media', fecha_limite: addDays(today, 6) }),
+  task({ titulo: 'Comprar filtros para el agua', primer_paso: 'Buscar el modelo del filtro en la caja vieja', project_id: 'p1', urgencia: 'baja' }),
+  task({ titulo: 'Agendar chequeo anual', primer_paso: 'Llamar al consultorio a las 9', project_id: 'p3', urgencia: 'baja' }),
+];
+
+const inbox: InboxItem[] = [
+  {
+    id: 'i1', user_id: 'demo', provider: 'evolution', wa_message_id: 'W1', chat_jid: '1@s.whatsapp.net', sender_jid: '1@s.whatsapp.net',
+    sender_nombre: 'Mark', texto_original: 'Hi Fabi! Are we still on for the call tomorrow at 10? Also could you send me the deck?',
+    transcripcion: null, borrador: 'Hi Mark! Yes, tomorrow at 10 works for me. I\'ll send you the deck [today/tonight].',
+    texto_final: null, estado: 'pendiente', prioridad: 'alta', codigo_wa: 'A', motivo_ia: 'Confirma una llamada y pide un archivo', idioma: 'en',
+    recibido_at: ago(0, 1), error_detalle: null,
+    sugerencia_tarea: { tipo: 'accion_propia', titulo: 'Enviar la presentación a Mark', primer_paso: 'Abrir la carpeta y adjuntar el archivo' },
+  },
+  {
+    id: 'i2', user_id: 'demo', provider: 'evolution', wa_message_id: 'W2', chat_jid: '2@s.whatsapp.net', sender_jid: '2@s.whatsapp.net',
+    sender_nombre: 'Mamá', texto_original: null, transcripcion: 'Hija, ¿vienes el domingo a almorzar? Voy a hacer ajiaco.',
+    borrador: '¡Sí, mamá! El domingo llego a almorzar. ¿Llevo algo?', texto_final: null, estado: 'pendiente', prioridad: 'normal',
+    codigo_wa: null, motivo_ia: 'Invitación que espera confirmación', idioma: 'es', recibido_at: ago(0, 5), error_detalle: null, sugerencia_tarea: null,
+  },
+];
+
+const data: DashboardData = { settings, projects, tasks, inbox };
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+const find = (id: string) => data.tasks.find((t) => t.id === id)!;
+
+export function demoApi(): DashboardApi {
+  return {
+    async load() { return structuredClone(data); },
+    subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+    async completeTask(id) { Object.assign(find(id), { estado: 'hecha', completada_at: new Date().toISOString() }); emit(); },
+    async postponeTask(id) { const t = find(id); Object.assign(t, { estado: 'backlog', hoy_fecha: null, hoy_slot: null, veces_pospuesta: t.veces_pospuesta + 1 }); emit(); },
+    async promoteTask(id) {
+      const used = new Set(data.tasks.filter((t) => t.hoy_fecha === today && ['hoy', 'hecha'].includes(t.estado)).map((t) => t.hoy_slot));
+      const slot = [1, 2, 3].find((s) => !used.has(s));
+      if (!slot) return null;
+      Object.assign(find(id), { estado: 'hoy', hoy_fecha: today, hoy_slot: slot }); emit(); return slot;
+    },
+    async discardTask(id) { data.tasks = data.tasks.filter((t) => t.id !== id); emit(); },
+    async addFocusMinutes(id, m) { find(id).focus_minutos_total += m; emit(); },
+    async closeFollowup(id) { Object.assign(find(id), { estado: 'hecha' }); data.tasks = data.tasks.filter((t) => t.id !== id); emit(); },
+    async remind(id, text) { await wait(); Object.assign(find(id), { recordatorio_borrador: text, recordatorios_enviados: find(id).recordatorios_enviados + 1, ultimo_recordatorio_at: new Date().toISOString() }); emit(); },
+    async inbox(a) {
+      await wait();
+      const msg = data.inbox.find((m) => m.id === a.incomingId)!;
+      if (a.action === 'convert') {
+        const s = a.task ?? msg.sugerencia_tarea!;
+        data.tasks.unshift(task({ tipo: s.tipo, titulo: s.titulo, primer_paso: s.primer_paso, estado: s.tipo === 'seguimiento' ? 'esperando' : 'backlog', contacto_nombre: msg.sender_nombre, esperando_desde: s.tipo === 'seguimiento' ? new Date().toISOString() : null }));
+      }
+      data.inbox = data.inbox.filter((m) => m.id !== a.incomingId); emit();
+    },
+    async capture(text) {
+      await wait(600);
+      data.tasks.unshift(task({ titulo: text.slice(0, 60), primer_paso: 'Abrir lo necesario y empezar por lo más fácil' }));
+      emit();
+      return `Guardado en Backlog: ${text.slice(0, 60)} | Paso 1: Abrir lo necesario y empezar por lo más fácil`;
+    },
+    async updateSettings(p) { Object.assign(data.settings, p); emit(); },
+    async createProject(nombre, color) { data.projects.push({ id: `p${Date.now()}`, nombre, color, archivado: false, orden: data.projects.length }); emit(); },
+    async updateProject(id, p) { Object.assign(data.projects.find((x) => x.id === id)!, p); emit(); },
+    async getQr() { await wait(); return { connected: true as const }; },
+    async signOut() { /* demo */ },
+  };
+}

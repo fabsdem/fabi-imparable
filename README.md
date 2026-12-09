@@ -1,0 +1,126 @@
+# FABI IMPARABLE
+
+Proyecto Next.js 16 (App Router, TypeScript, Tailwind 4, componentes shadcn/ui): backend (Etapa 2), dashboard (Etapa 3) con las propuestas 1, 2 y 3, y despliegue (Etapa 4).
+
+**Para ponerla en internet, sigue [DEPLOY.md](DEPLOY.md).** Variables en `.env.example`, configuración del puente en `deploy/`, cron en `supabase/cron.sql` y scripts de prueba en `scripts/`.
+
+## Ver el diseño sin configurar nada (modo demo)
+
+```bash
+npm install
+NEXT_PUBLIC_DEMO=1 npm run dev
+```
+
+Abre http://localhost:3000. Usa datos de ejemplo en memoria: no necesita Supabase, WhatsApp ni OpenAI, y los botones funcionan localmente.
+
+## Etapa 3: dashboard
+
+| Ruta | Qué hay |
+|---|---|
+| `/` | Captura rápida, Buzón de aprobación, Hoy (máx. 3) con Focus Timer, Esperando respuesta, Backlog colapsable |
+| `/ajustes` | WhatsApp (proveedor, instancia, QR), resumen matutino (hora, zona, nombre), tono y firma, interruptores de las propuestas, foco 15/25, proyectos |
+| `/login` | Entrada con enlace mágico al correo (Supabase Auth) |
+
+```
+components/dashboard/  dashboard, quick-capture, inbox, today, focus, waiting, backlog, low-energy
+components/settings/   settings
+components/ui/         button, card, badge, input, textarea, label, switch, native-select, sonner (estilo shadcn/ui)
+lib/dashboard/         types (DashboardApi), supabase-api (real), demo-api (ejemplo), use-dashboard (estado + Realtime)
+proxy.ts               refresca la sesión y manda a /login si no hay sesión (en Next 16 "middleware" se llama "proxy")
+```
+
+Detalles TDAH en la interfaz:
+- **Hoy** muestra 3 lugares fijos. Los vacíos dicen "Lugar libre"; "Subir a Hoy" se desactiva al llegar a 3, y la base de datos también lo impide.
+- El **Paso 1** va destacado en verde suave encima de los botones.
+- **Focus Timer** de 15 o 25 min: uno a la vez, barra fija arriba, cuenta en la pestaña del navegador, sobrevive a recargas, sonido suave al terminar y suma los minutos a la tarea. Si lo detienes antes, los minutos hechos también cuentan.
+- **Modo suave** esconde todo y muestra una sola micro-tarea. Dura hasta el día siguiente.
+- **Backlog** cerrado por defecto, filtro por proyecto y de 8 en 8. "Soltar" en lugar de "borrar".
+- **Esperando respuesta** ordena por días, con badge ámbar desde el día 3. Si la persona respondió, lo dice y destaca "Cerrar".
+- Mensajes sin culpa: nada de "atrasado", "vencido" ni contadores en rojo.
+- Se respeta "reducir movimiento" del sistema.
+
+## Propuestas aprobadas (implementadas en la Etapa 3)
+
+1. **Aprobar el Buzón desde WhatsApp.** Los mensajes de prioridad alta llegan a tu chat propio con una letra. Comandos: `ok A` (también `si A`, `enviar A`), `editar A tu texto` y `no A` (también `descartar A`). Si el borrador tiene huecos como `[hora]`, no ofrece `ok` y pide `editar`.
+2. **Detectar promesas.** Cuando escribes a alguien "te lo mando mañana", se crea una tarea con fecha y primer paso, y te llega `🤖 Anoté tu promesa a Ana: …`.
+3. **Esperando respuesta automático.** Cuando le pides algo a alguien, se crea un seguimiento con recordatorio listo. Si ya había uno abierto con esa persona, se actualiza en lugar de duplicarse.
+
+Las dos últimas usan un 4º prompt (`seguimiento_saliente` en `lib/ai/prompts.json`) que solo se llama con mensajes salientes de 8 letras o más. Ambas se apagan desde Ajustes.
+
+## Etapa 2: backend
+
+## Estructura
+
+```
+app/api/webhook/whatsapp/route.ts      Recibe Evolution API o WAHA (se detecta solo)
+app/api/replies/approve/route.ts       Aprobar, editar, descartar, convertir, recordar
+app/api/cron/morning-briefing/route.ts Resumen matutino (lo llama pg_cron cada 5 min)
+lib/whatsapp/      Adaptadores: evolution.ts, waha.ts, jid.ts, types.ts
+lib/ai/            openai.ts (Whisper + 3 prompts con Structured Outputs) y prompts.json
+lib/bot/           process-event.ts (enrutador), notes.ts, inbox.ts, briefing.ts,
+                   commands.ts, run-command.ts, send.ts, format.ts, db.ts
+supabase/migrations/0001_schema.sql   Esquema de la Etapa 1
+supabase/migrations/0002_etapa2.sql   Columnas de la Etapa 2
+supabase/migrations/0003_etapa3.sql   Letras del Buzón por WhatsApp e interruptores de Ajustes
+tests/             60 pruebas (vitest)
+app/api/capture/route.ts             Captura rápida desde el dashboard
+app/api/whatsapp/qr/route.ts         QR para Ajustes
+```
+
+## Cómo correrlo
+
+```bash
+npm install
+npm test          # pruebas
+npm run typecheck # TypeScript
+npm run build     # build de Next
+```
+
+## Variables de entorno
+
+| Variable | Para qué |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clave pública para el dashboard (RLS protege los datos) |
+| `NEXT_PUBLIC_DEMO` | `1` solo para ver el diseño con datos de ejemplo |
+| `SUPABASE_SERVICE_ROLE_KEY` | Solo servidor. Webhook, cron y approve |
+| `OPENAI_API_KEY` | Whisper y gpt-4o-mini |
+| `OPENAI_MODEL` | Opcional, por defecto `gpt-4o-mini` |
+| `WHATSAPP_WEBHOOK_SECRET` | Secreto que el puente manda en cada webhook |
+| `CRON_SECRET` | Secreto que pg_cron manda como `Bearer` |
+| `EVOLUTION_API_URL`, `EVOLUTION_API_KEY` | Si se usa Evolution API |
+| `WAHA_API_URL`, `WAHA_API_KEY` | Si se usa WAHA |
+
+## Conectar el puente (resumen; detalle en la Etapa 4)
+
+El webhook acepta el secreto de tres formas: `Authorization: Bearer <secreto>`, cabecera `x-webhook-secret`, o `?secret=` en la URL.
+
+- **Evolution API:** webhook de la instancia a `https://TU-APP/api/webhook/whatsapp`, eventos `MESSAGES_UPSERT` y `CONNECTION_UPDATE`, con `headers: { "Authorization": "Bearer <secreto>" }`. Activar `base64: true` evita una llamada extra para bajar los audios.
+- **WAHA:** en la sesión, `webhooks[].url` igual, `events: ["message.any", "session.status"]` (solo `message.any`, que ya incluye los propios) y `customHeaders: [{ "name": "Authorization", "value": "Bearer <secreto>" }]`.
+- En `user_settings`: `wa_provider` y `wa_instance_name` (nombre de instancia o sesión). El JID propio se aprende solo del primer evento.
+
+## Cómo funciona el webhook
+
+1. Valida el secreto y normaliza el evento con el adaptador.
+2. **Capa 1:** si el texto empieza con `🤖`, se ignora.
+3. **Capa 2:** reclama el `message_id` en `processed_messages` de forma atómica; si ya existía, sale.
+4. **Capa 3:** cada mensaje que envía el bot (o una respuesta aprobada) registra su id, así su eco cae en la capa 2.
+5. Grupos, estados, canales y broadcasts se ignoran.
+6. Chat propio: audio → Whisper → ¿comando (`1`, `2`, `3`, `posponer n`, `cambiar`, `lista`)? → si no, IA clasifica y guarda → confirmación `🤖`.
+7. Fabi escribiendo a otra persona desde el teléfono: los borradores pendientes de ese chat se archivan.
+8. Tercero: marca si tenía un seguimiento abierto → audio → Whisper → IA decide si requiere respuesta y redacta → Buzón.
+9. Si algo falla en una nota propia, el bot avisa "No pude procesar esa nota. Reenvíala en un rato" para que no se pierda.
+
+## Decisiones de esta etapa
+
+- **Hoy se arma solo cada mañana:** antes del resumen, lo que quedó en Hoy de días anteriores pasa a hoy sin marcarse como atrasado, y si quedan lugares se suben tareas propias urgentes o que vencen en ≤ 2 días. Nunca más de 3.
+- **`posponer n`** devuelve la tarea al backlog y libera el lugar.
+- **El modo baja energía** dura solo el día en que se activa.
+- **Aprobar** se bloquea si el borrador tiene marcadores como `[hora]`: hay que editarlo antes.
+- **Doble clic seguro:** aprobar y descartar reclaman el mensaje de forma atómica; un segundo clic recibe 409.
+- **Si la IA del resumen falla** o no cumple las reglas (🤖 al inicio, ≤ 900 caracteres), se envía una plantilla fija equivalente.
+- **El dashboard llama a `/api/replies/approve`** con `Authorization: Bearer <access_token>` de la sesión de Supabase.
+
+## Qué falta verificar en un entorno real (Etapa 4)
+
+Los nombres de campos de Evolution API v2 y WAHA salen de su documentación actual, pero cambian entre versiones y engines (sobre todo `@lid`, `remoteJidAlt` y el id que devuelve `sendText` en WAHA). Las pruebas usan payloads de ejemplo; el primer mensaje real confirmará el adaptador elegido.

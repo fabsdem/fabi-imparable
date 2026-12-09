@@ -1,0 +1,109 @@
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { transcribe } from '@/lib/ai/openai';
+import { sameJid, type WaEvent, type WaMessageEvent } from '@/lib/whatsapp';
+import type { UserCtx } from '@/lib/types';
+import { parseCommand } from './commands';
+import { claimMessage, loadCtxByInstance, setProcessedResult } from './db';
+import { startsWithBot } from './format';
+import { handleIncoming, markChatAnsweredManually, markFollowupReplied } from './inbox';
+import { handleNote } from './notes';
+import { analyzeOutgoingSafe } from './outgoing';
+import { runCommand } from './run-command';
+import { downloadAudio, sendBot } from './send';
+
+export type ProcessResult =
+  | 'sin_usuario' | 'conexion' | 'ignorado_bucle' | 'duplicado' | 'ignorado_filtro'
+  | 'nota' | 'comando' | 'buzon' | 'respuesta_propia' | 'error';
+
+/** ¿Es el chat propio ("Mis Notas")? Compara contra JID y LID guardados y el dueño informado por el proveedor. */
+export function isSelfChat(ctx: UserCtx, ev: WaMessageEvent): boolean {
+  if (!ev.fromMe) return false;
+  const own = [ctx.settings.wa_own_jid, ctx.settings.wa_own_lid, ev.ownerJid];
+  return own.some((o) => sameJid(o, ev.chatId) || sameJid(o, ev.chatAltId));
+}
+
+async function learnOwnJid(ctx: UserCtx, ev: WaEvent) {
+  if (!ev.ownerJid) return;
+  const isLid = ev.ownerJid.endsWith('@lid');
+  const field = isLid ? 'wa_own_lid' : 'wa_own_jid';
+  if (ctx.settings[field]) return;
+  await supabaseAdmin().from('user_settings').update({ [field]: ev.ownerJid }).eq('user_id', ctx.userId);
+  ctx.settings[field] = ev.ownerJid;
+}
+
+async function textOf(ctx: UserCtx, ev: WaMessageEvent, ownNote: boolean): Promise<{ text?: string; transcripcion: string | null }> {
+  if (ev.kind !== 'audio') return { text: ev.text, transcripcion: null };
+  const audio = await downloadAudio(ctx, ev);
+  const t = await transcribe(audio.data, audio.mimeType, { ownNote });
+  return { text: t, transcripcion: t };
+}
+
+/** Punto de entrada del webhook ya autenticado. Nunca lanza: devuelve el resultado. */
+export async function processEvent(ev: WaEvent): Promise<ProcessResult> {
+  const ctx = await loadCtxByInstance(ev.provider, ev.instance);
+  if (!ctx) return 'sin_usuario';
+  await learnOwnJid(ctx, ev);
+
+  if (ev.type === 'connection') {
+    await supabaseAdmin().from('user_settings').update({ wa_estado: ev.estado }).eq('user_id', ctx.userId);
+    return 'conexion';
+  }
+
+  // Capa 1: todo lo que empieza con 🤖 es del bot
+  if (startsWithBot(ev.text)) {
+    await claimMessage(ctx, ev.messageId, ev.provider, 'entrante', 'ignorado_bucle');
+    return 'ignorado_bucle';
+  }
+  // Capa 2 y 3: idempotencia por message_id (incluye los ids que el bot envió)
+  if (!(await claimMessage(ctx, ev.messageId, ev.provider))) return 'duplicado';
+
+  let result: ProcessResult = 'ignorado_filtro';
+  const self = isSelfChat(ctx, ev);
+  try {
+    if (ev.isGroup || ev.isStatusOrBroadcast) {
+      result = 'ignorado_filtro';
+    } else if (self) {
+      // ---------- Flujo 1: Mis Notas ----------
+      const { text } = await textOf(ctx, ev, true);
+      if (!text || startsWithBot(text)) {
+        result = 'ignorado_filtro';
+      } else {
+        const cmd = parseCommand(text);
+        if (cmd) {
+          await sendBot(ctx, await runCommand(ctx, cmd));
+          result = 'comando';
+        } else {
+          await sendBot(ctx, await handleNote(ctx, text, ev.messageId));
+          result = 'nota';
+        }
+      }
+    } else if (ev.fromMe) {
+      // Fabi escribió a otra persona desde el teléfono
+      await markChatAnsweredManually(ctx, ev.chatId);
+      const { text } = await textOf(ctx, ev, true);
+      if (text) await analyzeOutgoingSafe(ctx, { chatJid: ev.chatId, contacto: null, texto: text, ultimoDelContacto: null });
+      result = 'respuesta_propia';
+    } else {
+      // ---------- Flujo 2: Buzón de Aprobación ----------
+      await markFollowupReplied(ctx, ev);
+      if (ev.kind === 'other' && !ev.text) {
+        result = 'ignorado_filtro'; // fotos o stickers sin texto
+      } else {
+        const { text, transcripcion } = await textOf(ctx, ev, false);
+        if (text) {
+          await handleIncoming(ctx, ev, text, transcripcion);
+          result = 'buzon';
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[webhook] error procesando', ev.messageId, err);
+    result = 'error';
+    if (self) {
+      // Feedback sin culpa: que no se pierda la nota
+      await sendBot(ctx, 'No pude procesar esa nota. Reenvíala en un rato y la guardo.').catch(() => {});
+    }
+  }
+  await setProcessedResult(ctx, ev.messageId, result);
+  return result;
+}

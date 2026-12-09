@@ -1,0 +1,128 @@
+'use client';
+import { supabaseBrowser } from '@/lib/supabase/browser';
+import { localDate } from '@/lib/dates';
+import type { UserSettings } from '@/lib/types';
+import { ApiError, type DashboardApi, type DashTask, type InboxItem, type Project } from './types';
+
+const sb = () => supabaseBrowser();
+
+function check<T extends { error: { message: string } | null }>(r: T): T {
+  if (r.error) throw new ApiError(r.error.message);
+  return r;
+}
+
+/** Llama a una ruta del backend con el access token de la sesión. */
+async function backend<T = Record<string, unknown>>(path: string, init: RequestInit = {}): Promise<T> {
+  const { data } = await sb().auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new ApiError('Tu sesión expiró. Vuelve a entrar.');
+  const res = await fetch(path, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || body.ok === false) throw new ApiError(body.error ?? `Error ${res.status}`);
+  return body as T;
+}
+
+export function supabaseApi(): DashboardApi {
+  return {
+    async load() {
+      const { data: auth } = await sb().auth.getUser();
+      if (!auth.user) throw new ApiError('Sin sesión');
+      const settings = check(await sb().from('user_settings').select('*').single()).data as UserSettings;
+      const today = localDate(settings.timezone);
+
+      const [projects, tasks, done, inbox] = await Promise.all([
+        sb().from('projects').select('*').order('orden').order('nombre'),
+        sb().from('tasks').select('*').in('estado', ['hoy', 'esperando', 'backlog']).order('created_at', { ascending: false }),
+        sb().from('tasks').select('*').eq('estado', 'hecha').eq('hoy_fecha', today),
+        sb().from('incoming_messages').select('*').eq('estado', 'pendiente').order('prioridad').order('recibido_at', { ascending: false }),
+      ]);
+      return {
+        settings,
+        projects: check(projects).data as Project[],
+        tasks: [...(check(tasks).data as DashTask[]), ...(check(done).data as DashTask[])],
+        inbox: check(inbox).data as InboxItem[],
+      };
+    },
+
+    subscribe(onChange) {
+      const channel = sb().channel('dashboard')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'incoming_messages' }, onChange)
+        .subscribe();
+      return () => { sb().removeChannel(channel); };
+    },
+
+    async completeTask(id) {
+      check(await sb().from('tasks').update({ estado: 'hecha', completada_at: new Date().toISOString() }).eq('id', id));
+    },
+
+    async postponeTask(id) {
+      const { data } = await sb().from('tasks').select('veces_pospuesta').eq('id', id).single();
+      check(await sb().from('tasks').update({
+        estado: 'backlog', hoy_fecha: null, hoy_slot: null, veces_pospuesta: (data?.veces_pospuesta ?? 0) + 1,
+      }).eq('id', id));
+    },
+
+    async promoteTask(id) {
+      // Una tarea que quedó en Hoy de otro día se libera primero
+      await sb().from('tasks').update({ estado: 'backlog', hoy_fecha: null, hoy_slot: null }).eq('id', id).eq('estado', 'hoy');
+      const { data, error } = await sb().rpc('promover_a_hoy', { p_task_id: id });
+      if (error) {
+        if (error.message.includes('HOY_LLENO')) return null;
+        throw new ApiError(error.message);
+      }
+      return data as number;
+    },
+
+    async discardTask(id) {
+      check(await sb().from('tasks').update({ estado: 'descartada', hoy_fecha: null, hoy_slot: null }).eq('id', id));
+    },
+
+    async addFocusMinutes(id, minutes) {
+      const { data } = await sb().from('tasks').select('focus_minutos_total').eq('id', id).single();
+      check(await sb().from('tasks').update({ focus_minutos_total: (data?.focus_minutos_total ?? 0) + minutes }).eq('id', id));
+    },
+
+    async closeFollowup(id) {
+      check(await sb().from('tasks').update({ estado: 'hecha', completada_at: new Date().toISOString() }).eq('id', id));
+    },
+
+    async remind(taskId, text) {
+      await backend('/api/replies/approve', { method: 'POST', body: JSON.stringify({ action: 'remind', taskId, text }) });
+    },
+
+    async inbox(action) {
+      await backend('/api/replies/approve', { method: 'POST', body: JSON.stringify(action) });
+    },
+
+    async capture(text) {
+      const r = await backend<{ confirmacion: string }>('/api/capture', { method: 'POST', body: JSON.stringify({ text }) });
+      return r.confirmacion;
+    },
+
+    async updateSettings(patch) {
+      const { data: auth } = await sb().auth.getUser();
+      check(await sb().from('user_settings').update(patch).eq('user_id', auth.user!.id));
+    },
+
+    async createProject(nombre, color) {
+      check(await sb().from('projects').insert({ nombre, color }));
+    },
+
+    async updateProject(id, patch) {
+      check(await sb().from('projects').update(patch).eq('id', id));
+    },
+
+    async getQr() {
+      return backend<{ qrBase64: string } | { connected: true }>('/api/whatsapp/qr');
+    },
+
+    async signOut() {
+      await sb().auth.signOut();
+      window.location.href = '/login';
+    },
+  };
+}

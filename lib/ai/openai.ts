@@ -1,0 +1,154 @@
+import OpenAI, { toFile } from 'openai';
+import { z } from 'zod';
+import { env } from '@/lib/env';
+import prompts from './prompts.json';
+
+let client: OpenAI | null = null;
+function openai(): OpenAI {
+  if (!client) client = new OpenAI({ apiKey: env.openaiApiKey, maxRetries: 2, timeout: 25_000 });
+  return client;
+}
+
+// ---------- Esquemas (espejo de prompts.json, validados también en código) ----------
+
+export const ClasificacionSchema = z.object({
+  tipo: z.enum(['accion_propia', 'seguimiento', 'backlog']),
+  titulo: z.string().min(1).max(200),
+  proyecto: z.string().nullable(),
+  urgencia: z.enum(['baja', 'media', 'alta']),
+  fecha_limite: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  primer_paso: z.string().min(1).max(200),
+  para_hoy: z.boolean(),
+  es_micro: z.boolean(),
+  contacto: z.string().nullable(),
+  recordatorio_borrador: z.string().nullable(),
+  nota_extra: z.string().nullable(),
+});
+export type Clasificacion = z.infer<typeof ClasificacionSchema>;
+
+export const BorradorSchema = z.object({
+  requiere_respuesta: z.boolean(),
+  motivo: z.string(),
+  idioma: z.string().min(2).max(8),
+  borrador: z.string().nullable(),
+  prioridad_buzon: z.enum(['normal', 'alta']),
+  sugerir_tarea: z
+    .object({
+      tipo: z.enum(['accion_propia', 'seguimiento']),
+      titulo: z.string(),
+      primer_paso: z.string(),
+    })
+    .nullable(),
+});
+export type Borrador = z.infer<typeof BorradorSchema>;
+
+export const BriefingSchema = z.object({
+  mensaje: z.string().min(1),
+  recordatorios: z.array(z.object({ task_id: z.string(), texto: z.string() })),
+});
+export type Briefing = z.infer<typeof BriefingSchema>;
+
+export const SalienteSchema = z.object({
+  promesa: z
+    .object({
+      titulo: z.string().min(1).max(200),
+      primer_paso: z.string().min(1).max(200),
+      fecha_limite: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+      urgencia: z.enum(['baja', 'media', 'alta']),
+    })
+    .nullable(),
+  espera: z.object({ titulo: z.string().min(1).max(200), recordatorio_borrador: z.string().min(1) }).nullable(),
+});
+export type Saliente = z.infer<typeof SalienteSchema>;
+
+// ---------- Llamada genérica con Structured Outputs ----------
+
+type PromptKey = 'clasificacion_notas' | 'borradores_multilingues' | 'resumen_matutino' | 'seguimiento_saliente';
+
+async function structured<T>(key: PromptKey, input: unknown, schema: z.ZodType<T>): Promise<T> {
+  const p = prompts[key];
+  const completion = await openai().chat.completions.create({
+    model: env.openaiModel,
+    temperature: p.temperature,
+    // El JSON de prompts.json ya trae { type: 'json_schema', json_schema: { strict: true, ... } }
+    response_format: p.response_format as OpenAI.ResponseFormatJSONSchema,
+    messages: [
+      { role: 'system', content: p.system },
+      { role: 'user', content: JSON.stringify(input) },
+    ],
+  });
+  const choice = completion.choices[0];
+  if (choice?.message?.refusal) throw new Error(`La IA se negó (${key}): ${choice.message.refusal}`);
+  const content = choice?.message?.content;
+  if (!content) throw new Error(`Respuesta vacía de la IA (${key})`);
+  return schema.parse(JSON.parse(content));
+}
+
+// ---------- API pública ----------
+
+export interface ClasificacionInput {
+  fecha_hoy: string;
+  dia_semana: string;
+  zona_horaria: string;
+  proyectos: string[];
+  hoy_ocupados: number;
+  nota: string;
+}
+export const classifyNote = (input: ClasificacionInput) =>
+  structured('clasificacion_notas', input, ClasificacionSchema);
+
+export interface BorradorInput {
+  remitente: string | null;
+  mensaje: string;
+  historial: { de: 'ella' | 'remitente'; texto: string }[];
+  tono: string;
+  firma: string | null;
+  fecha_hoy: string;
+  zona_horaria: string;
+}
+export const draftReply = (input: BorradorInput) =>
+  structured('borradores_multilingues', input, BorradorSchema);
+
+export interface BriefingInput {
+  nombre: string;
+  fecha_hoy: string;
+  dia_semana: string;
+  top3: { slot: number; titulo: string; primer_paso: string | null; urgencia: string }[];
+  seguimientos: {
+    task_id: string; contacto: string | null; titulo: string;
+    dias_esperando: number; recordatorio_borrador: string | null;
+  }[];
+  buzon_pendientes: number;
+  modo_baja_energia: boolean;
+  micro_tarea: { titulo: string; primer_paso: string | null } | null;
+}
+export const morningBriefing = (input: BriefingInput) =>
+  structured('resumen_matutino', input, BriefingSchema);
+
+export interface SalienteInput {
+  fecha_hoy: string;
+  dia_semana: string;
+  zona_horaria: string;
+  contacto: string;
+  mensaje_de_ella: string;
+  ultimo_mensaje_del_contacto: string | null;
+}
+export const analyzeOutgoing = (input: SalienteInput) =>
+  structured('seguimiento_saliente', input, SalienteSchema);
+
+/** Transcribe un audio con whisper-1. Para notas propias se fija español. */
+export async function transcribe(
+  data: Buffer,
+  mimeType: string,
+  opts: { ownNote: boolean },
+): Promise<string> {
+  const ext = mimeType.includes('mpeg') ? 'mp3' : mimeType.includes('mp4') ? 'm4a' : mimeType.includes('wav') ? 'wav' : 'ogg';
+  const file = await toFile(data, `audio.${ext}`, { type: mimeType.split(';')[0] });
+  const res = await openai().audio.transcriptions.create({
+    model: prompts.whisper.modelo,
+    file,
+    prompt: prompts.whisper.prompt,
+    ...(opts.ownNote ? { language: 'es' } : {}),
+  });
+  return res.text.trim();
+}

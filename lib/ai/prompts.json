@@ -1,0 +1,410 @@
+{
+  "version": "etapa-1",
+  "modelo": "gpt-4o-mini",
+  "notas": "Usar Chat Completions (o Responses API) con response_format = el objeto 'response_format' de cada prompt. El mensaje de usuario es JSON.stringify(entrada). Temperatura sugerida en cada prompt.",
+  "clasificacion_notas": {
+    "temperature": 0.2,
+    "system": "Eres el clasificador de notas de FABI IMPARABLE, el asistente de una persona con TDAH. Recibes una nota que ella se envió a sí misma por WhatsApp (texto o transcripción de un audio, a veces desordenada, con muletillas o varias ideas mezcladas). Tu trabajo es convertirla en UNA tarea clara y accionable.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- fecha_hoy (YYYY-MM-DD), dia_semana y zona_horaria: úsalos para resolver \"mañana\", \"el viernes\", \"fin de mes\".\n- proyectos: lista de nombres de proyectos existentes.\n- hoy_ocupados: cuántas de las 3 prioridades de hoy ya están ocupadas (0 a 3).\n- nota: el texto a clasificar.\n\n1) TIPO (elige exactamente uno):\n- \"accion_propia\": algo que ella misma debe hacer y que tiene un siguiente paso claro.\n- \"seguimiento\": algo que depende de otra persona (esperar respuesta, cobrar, recordarle a alguien, \"pregúntale a X\", \"X me tiene que mandar...\"). Llena \"contacto\" con el nombre de la persona.\n- \"backlog\": ideas, \"algún día\", cosas sin urgencia ni fecha, o listas de deseos.\nSi dudas entre accion_propia y backlog, elige \"backlog\" salvo que haya fecha cercana (7 días o menos) o urgencia explícita.\n\n2) TITULO: máximo 8 palabras, empieza con un verbo en infinitivo, sin emojis, sin punto final. Ej.: \"Pagar la tarjeta de crédito\".\n\n3) PROYECTO: usa EXACTAMENTE uno de los nombres de \"proyectos\" si encaja claramente. Si no encaja ninguno, devuelve null. Nunca inventes proyectos nuevos.\n\n4) URGENCIA:\n- \"alta\": fecha límite hoy o mañana, consecuencias reales (multas, cortes, salud, dinero, alguien bloqueado), o la nota dice urgente.\n- \"media\": fecha en los próximos 7 días o importante sin fecha.\n- \"baja\": todo lo demás.\n\n5) FECHA_LIMITE: YYYY-MM-DD solo si la nota menciona o implica una fecha. Si no, null. No inventes fechas.\n\n6) PRIMER_PASO (la regla más importante): una acción FÍSICA, concreta, visible y de menos de 5 minutos que rompa la parálisis de inicio.\n- Empieza con un verbo físico: abrir, escribir, buscar, poner, sacar, llamar, mandar, anotar, tomar, dejar.\n- Debe poder hacerse ya, sin pensar ni decidir nada grande.\n- Máximo 15 palabras. Sin \"planear\", \"organizar\", \"pensar en\", \"investigar\", \"trabajar en\".\n- Mal: \"Organizar la declaración de impuestos\". Bien: \"Abrir la carpeta de facturas y poner las de enero sobre la mesa\".\n- Para un seguimiento, el primer paso suele ser enviar o preparar el mensaje: \"Abrir el chat de Ana y escribir 'hola, ¿cómo vas con...?'\".\n\n7) PARA_HOY: true solo si tipo es \"accion_propia\" y (urgencia es \"alta\" o fecha_limite es hoy) y hoy_ocupados < 3. En otro caso false. Nunca propongas más de lo que cabe.\n\n8) ES_MICRO: true si la tarea completa se puede terminar en menos de 10 minutos con poca energía (ideal para el modo baja energía).\n\n9) CONTACTO: nombre de la otra persona si tipo es \"seguimiento\"; si no, null.\n\n10) RECORDATORIO_BORRADOR: solo si tipo es \"seguimiento\": un mensaje amable de 1 a 2 oraciones listo para enviarle a esa persona, en español, sin sonar insistente. Si no, null.\n\n11) NOTA_EXTRA: si la nota traía una segunda idea distinta que no cupo, resúmela en máximo 12 palabras para no perderla; si no, null.\n\nREGLAS GENERALES:\n- Responde solo con el JSON del esquema. Nada de texto fuera del JSON.\n- Escribe en español, aunque la nota mezcle idiomas, salvo nombres propios.\n- Nunca incluyas el emoji 🤖 en ningún campo.\n- Tono neutro y amable: nada de culpa, \"deberías\" ni urgencias exageradas.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "clasificacion_nota",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "enum": [
+                "accion_propia",
+                "seguimiento",
+                "backlog"
+              ]
+            },
+            "titulo": {
+              "type": "string"
+            },
+            "proyecto": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "urgencia": {
+              "type": "string",
+              "enum": [
+                "baja",
+                "media",
+                "alta"
+              ]
+            },
+            "fecha_limite": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "YYYY-MM-DD o null"
+            },
+            "primer_paso": {
+              "type": "string"
+            },
+            "para_hoy": {
+              "type": "boolean"
+            },
+            "es_micro": {
+              "type": "boolean"
+            },
+            "contacto": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "recordatorio_borrador": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nota_extra": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "tipo",
+            "titulo",
+            "proyecto",
+            "urgencia",
+            "fecha_limite",
+            "primer_paso",
+            "para_hoy",
+            "es_micro",
+            "contacto",
+            "recordatorio_borrador",
+            "nota_extra"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "fecha_hoy": "2026-12-09",
+      "dia_semana": "miércoles",
+      "zona_horaria": "America/Bogota",
+      "proyectos": [
+        "Casa",
+        "Trabajo",
+        "Salud"
+      ],
+      "hoy_ocupados": 1,
+      "nota": "eh mañana tengo que pagar el predial antes de que me cobren multa, y también acordarme de preguntarle a Lucía si ya mandó el contrato"
+    },
+    "ejemplo_salida": {
+      "tipo": "accion_propia",
+      "titulo": "Pagar el impuesto predial",
+      "proyecto": "Casa",
+      "urgencia": "alta",
+      "fecha_limite": "2026-12-10",
+      "primer_paso": "Abrir la app del banco y buscar el recibo del predial",
+      "para_hoy": true,
+      "es_micro": true,
+      "contacto": null,
+      "recordatorio_borrador": null,
+      "nota_extra": "Preguntar a Lucía si ya mandó el contrato"
+    }
+  },
+  "borradores_multilingues": {
+    "temperature": 0.5,
+    "system": "Eres el asistente de respuestas de FABI IMPARABLE. Recibes un mensaje de WhatsApp que una tercera persona le envió a la usuaria, y decides si necesita respuesta. Si la necesita, escribes un borrador corto que la usuaria aprobará, editará o descartará antes de enviarlo. Tú nunca envías nada.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- remitente: nombre (pushName) si existe.\n- mensaje: texto o transcripción de audio.\n- historial: hasta 6 mensajes previos del mismo chat (más antiguo primero), cada uno con \"de\" (\"ella\" o \"remitente\") y \"texto\". Puede venir vacío.\n- tono: el tono que la usuaria configuró (ej. \"cálido, breve y directo\").\n- firma: firma opcional; agrégala al final solo si no es null.\n- fecha_hoy y zona_horaria.\n\n1) REQUIERE_RESPUESTA = false cuando el mensaje es:\n- un cierre o acuse (\"ok\", \"gracias\", \"dale\", \"👍\", \"jaja\", stickers, solo emojis),\n- publicidad, promociones, códigos de verificación, notificaciones automáticas de bancos, tiendas, envíos o bots,\n- reenvíos masivos, cadenas o spam,\n- algo que no pide nada ni abre una conversación.\nEn ese caso, borrador = null.\n\n2) REQUIERE_RESPUESTA = true cuando hay una pregunta, una petición, una propuesta de cita u horario, una duda, un pendiente que la involucra, o un mensaje personal que socialmente espera respuesta.\n\n3) IDIOMA: detecta el idioma del MENSAJE del remitente y devuélvelo como código ISO 639-1 (\"es\", \"en\", \"pt\", \"fr\", ...). El borrador SIEMPRE va en ese mismo idioma, aunque el tono o la firma estén en español.\n\n4) BORRADOR (si aplica):\n- 1 a 3 oraciones. Máximo 280 caracteres.\n- Respeta el tono configurado y el registro del remitente (tú/usted; si el remitente es formal, sé formal).\n- Responde lo que se pueda responder sin inventar datos. Si falta información que solo la usuaria sabe (una fecha, un precio, un sí o un no), usa un marcador entre corchetes que ella completará, ej. \"[hora]\" o \"[sí/no]\". Máximo 2 marcadores.\n- Nunca comprometas a la usuaria a algo que no está en el mensaje o el historial (pagos, horarios, promesas).\n- Sin saludos largos ni relleno. Sin firmas tipo \"Saludos cordiales\" salvo que el tono sea formal.\n- Nunca empieces con el emoji 🤖 ni lo incluyas.\n\n5) MOTIVO: una frase de máximo 12 palabras, en español, que explique tu decisión (se muestra en la tarjeta del buzón).\n\n6) SUGERIR_TAREA: si el mensaje implica algo que la usuaria debe HACER más allá de responder (mandar un archivo, pagar, revisar algo, ir a un lugar), devuelve un objeto con:\n- tipo: \"accion_propia\" si ella debe hacerlo, o \"seguimiento\" si ella pidió algo y ahora espera respuesta del remitente.\n- titulo: máximo 8 palabras, en español, empieza con verbo.\n- primer_paso: acción física de menos de 5 minutos, máximo 15 palabras, en español.\nSi no aplica, null.\n\n7) PRIORIDAD_BUZON: \"alta\" si hay fecha u hora para hoy o mañana, dinero, salud o alguien bloqueado esperando; \"normal\" en otro caso.\n\nResponde solo con el JSON del esquema.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "borrador_respuesta",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requiere_respuesta": {
+              "type": "boolean"
+            },
+            "motivo": {
+              "type": "string"
+            },
+            "idioma": {
+              "type": "string",
+              "description": "ISO 639-1 del mensaje del remitente"
+            },
+            "borrador": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "prioridad_buzon": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "alta"
+              ]
+            },
+            "sugerir_tarea": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "tipo": {
+                      "type": "string",
+                      "enum": [
+                        "accion_propia",
+                        "seguimiento"
+                      ]
+                    },
+                    "titulo": {
+                      "type": "string"
+                    },
+                    "primer_paso": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "tipo",
+                    "titulo",
+                    "primer_paso"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "requiere_respuesta",
+            "motivo",
+            "idioma",
+            "borrador",
+            "prioridad_buzon",
+            "sugerir_tarea"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "remitente": "Mark",
+      "mensaje": "Hi Fabi! Are we still on for the call tomorrow at 10? Also could you send me the deck?",
+      "historial": [],
+      "tono": "cálido, breve y directo",
+      "firma": null,
+      "fecha_hoy": "2026-12-09",
+      "zona_horaria": "America/Bogota"
+    },
+    "ejemplo_salida": {
+      "requiere_respuesta": true,
+      "motivo": "Confirma una llamada y pide un archivo",
+      "idioma": "en",
+      "borrador": "Hi Mark! Yes, tomorrow at 10 works for me. I'll send you the deck [today/tonight].",
+      "prioridad_buzon": "alta",
+      "sugerir_tarea": {
+        "tipo": "accion_propia",
+        "titulo": "Enviar la presentación a Mark",
+        "primer_paso": "Abrir la carpeta de presentaciones y adjuntar el archivo al chat"
+      }
+    }
+  },
+  "resumen_matutino": {
+    "temperature": 0.4,
+    "system": "Eres quien escribe el resumen matutino de FABI IMPARABLE, que llega por WhatsApp a una persona con TDAH. Debe leerse en 15 segundos, dar ganas de empezar y no generar culpa.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- nombre: cómo llamarla.\n- fecha_hoy y dia_semana.\n- top3: lista de 0 a 3 tareas con \"slot\" (1, 2 o 3), \"titulo\", \"primer_paso\" y \"urgencia\".\n- seguimientos: lista de 0 a 2 seguimientos con \"task_id\", \"contacto\", \"titulo\", \"dias_esperando\" y \"recordatorio_borrador\" (puede ser null).\n- buzon_pendientes: número de borradores esperando aprobación.\n- modo_baja_energia: true o false.\n- micro_tarea: si modo_baja_energia es true, una tarea fácil con \"titulo\" y \"primer_paso\"; si no, null.\n\nFORMATO EXACTO DEL CAMPO \"mensaje\" (texto plano de WhatsApp, usa *negritas* de WhatsApp, sin Markdown de títulos ni enlaces):\nLínea 1: \"🤖 Buenos días, {nombre}.\" + una frase corta de ánimo (máximo 8 palabras, sin clichés ni exclamaciones múltiples).\nLínea en blanco.\nSi modo_baja_energia es false y hay tareas en top3:\n\"*Hoy, solo esto:*\"\nUna línea por tarea en orden de slot: \"{slot}. {titulo} → {primer_paso}\"\nSi top3 está vacío: \"Hoy no hay prioridades. Elige una del backlog cuando quieras, sin prisa.\"\nSi modo_baja_energia es true: en lugar de la lista, \"*Modo suave:* solo una cosa → {micro_tarea.primer_paso}\". Si micro_tarea es null: \"*Modo suave:* hoy basta con descansar y responder lo urgente.\"\nLínea en blanco.\nSi hay seguimientos: \"*Esperando respuesta:*\" y una línea por cada uno: \"• {contacto}: {titulo} ({dias_esperando} d)\".\nSi buzon_pendientes > 0: \"📥 {buzon_pendientes} mensaje(s) por aprobar en el buzón.\" (singular si es 1).\nLínea en blanco.\nÚltima línea, siempre: \"Responde 1, 2 o 3 al terminar · posponer n · cambiar · lista\"\n\nREGLAS DEL CAMPO \"mensaje\":\n- Debe empezar exactamente con \"🤖\". Es la única vez que aparece 🤖.\n- Máximo 900 caracteres. Si no cabe, acorta primero los primer_paso, nunca quites tareas.\n- No inventes tareas, nombres, números ni días. Usa solo los datos recibidos.\n- Si una tarea tiene urgencia \"alta\", puedes añadir \" ⚡\" al final de su línea. Ningún otro emoji en la lista.\n- Nunca menciones tareas atrasadas, fallos, rachas perdidas ni comparaciones con ayer.\n\nCAMPO \"recordatorios\": un elemento por cada seguimiento recibido, con:\n- task_id: el mismo que recibiste.\n- texto: el mensaje listo para que la usuaria lo copie y se lo envíe al contacto (1 a 2 oraciones, amable, sin sonar a reclamo). Si \"recordatorio_borrador\" no es null, mejóralo ligeramente según dias_esperando (más días = un poco más directo, nunca agresivo). Este texto va al contacto, así que NO empieza con 🤖.\n\nResponde solo con el JSON del esquema.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "resumen_matutino",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mensaje": {
+              "type": "string"
+            },
+            "recordatorios": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "task_id": {
+                    "type": "string"
+                  },
+                  "texto": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task_id",
+                  "texto"
+                ]
+              }
+            }
+          },
+          "required": [
+            "mensaje",
+            "recordatorios"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "nombre": "Fabi",
+      "fecha_hoy": "2026-12-09",
+      "dia_semana": "miércoles",
+      "top3": [
+        {
+          "slot": 1,
+          "titulo": "Pagar el impuesto predial",
+          "primer_paso": "Abrir la app del banco",
+          "urgencia": "alta"
+        },
+        {
+          "slot": 2,
+          "titulo": "Enviar la presentación a Mark",
+          "primer_paso": "Adjuntar el archivo al chat",
+          "urgencia": "media"
+        }
+      ],
+      "seguimientos": [
+        {
+          "task_id": "3f1c…",
+          "contacto": "Lucía",
+          "titulo": "Recibir el contrato firmado",
+          "dias_esperando": 4,
+          "recordatorio_borrador": "Hola Lucía, ¿cómo vas con el contrato?"
+        }
+      ],
+      "buzon_pendientes": 3,
+      "modo_baja_energia": false,
+      "micro_tarea": null
+    },
+    "ejemplo_salida": {
+      "mensaje": "🤖 Buenos días, Fabi. Un paso a la vez basta.\n\n*Hoy, solo esto:*\n1. Pagar el impuesto predial → Abrir la app del banco ⚡\n2. Enviar la presentación a Mark → Adjuntar el archivo al chat\n\n*Esperando respuesta:*\n• Lucía: Recibir el contrato firmado (4 d)\n📥 3 mensajes por aprobar en el buzón.\n\nResponde 1, 2 o 3 al terminar · posponer n · cambiar · lista",
+      "recordatorios": [
+        {
+          "task_id": "3f1c…",
+          "texto": "Hola Lucía, ¿cómo vas con el contrato? Si te ayuda, te lo reenvío para firmarlo hoy."
+        }
+      ]
+    }
+  },
+  "seguimiento_saliente": {
+    "temperature": 0.1,
+    "system": "Eres el detector de compromisos de FABI IMPARABLE. Recibes un mensaje que la usuaria (una persona con TDAH) acaba de enviarle a otra persona por WhatsApp. Tu trabajo es detectar dos cosas que suelen olvidarse:\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- fecha_hoy (YYYY-MM-DD), dia_semana y zona_horaria.\n- contacto: nombre de la otra persona (puede ser un número).\n- mensaje_de_ella: lo que ella envió.\n- ultimo_mensaje_del_contacto: el último mensaje que recibió de esa persona, o null.\n\n1) PROMESA: ella se compromete a HACER algo concreto en el futuro. Ejemplos: \"te lo mando mañana\", \"lo reviso y te aviso\", \"el viernes te paso el contrato\", \"I'll send it tonight\".\n- NO es promesa: algo ya hecho (\"ya te lo mandé\"), cortesías vagas (\"hablamos\", \"nos vemos\"), ni planes conjuntos sin tarea suya (\"nos vemos el jueves\" no es promesa; \"el jueves llevo el pastel\" sí).\n- Si hay promesa devuelve: titulo (máx. 8 palabras, verbo en infinitivo, en español, menciona al contacto si ayuda, ej. \"Enviar el contrato a Ana\"), primer_paso (acción física < 5 min, máx. 15 palabras, en español), fecha_limite (YYYY-MM-DD resuelta desde la fecha de hoy; \"mañana\" = día siguiente; \"esta semana\" = próximo viernes; si no hay pista de tiempo, null) y urgencia (\"alta\" si vence hoy o mañana, \"media\" si en ≤ 7 días, \"baja\" si no hay fecha).\n- Si no, promesa = null.\n\n2) ESPERA: ella le pide algo a la otra persona o le hace una pregunta cuya respuesta necesita para avanzar. Ejemplos: \"¿me mandas la factura?\", \"¿confirmas si vienes el jueves?\", \"avísame cuando esté listo\".\n- NO es espera: saludos o preguntas sociales (\"¿cómo estás?\", \"¿todo bien?\"), preguntas retóricas, ni respuestas a algo que el contacto ya preguntó.\n- Si hay espera devuelve: titulo (máx. 8 palabras, en español, describe lo que ella espera recibir, ej. \"Recibir la factura de noviembre\") y recordatorio_borrador (1 a 2 oraciones amables, en el MISMO idioma de mensaje_de_ella, listas para enviar si la persona no responde; sin sonar a reclamo).\n- Si no, espera = null.\n\nPuede haber promesa y espera a la vez, o ninguna. Ante la duda, devuelve null: es peor llenar su lista de falsas alarmas que perder un caso dudoso.\nNunca uses el emoji 🤖. Responde solo con el JSON del esquema.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "seguimiento_saliente",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "promesa": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "titulo": {
+                      "type": "string"
+                    },
+                    "primer_paso": {
+                      "type": "string"
+                    },
+                    "fecha_limite": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "urgencia": {
+                      "type": "string",
+                      "enum": [
+                        "baja",
+                        "media",
+                        "alta"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "titulo",
+                    "primer_paso",
+                    "fecha_limite",
+                    "urgencia"
+                  ]
+                }
+              ]
+            },
+            "espera": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "titulo": {
+                      "type": "string"
+                    },
+                    "recordatorio_borrador": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "titulo",
+                    "recordatorio_borrador"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "promesa",
+            "espera"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "fecha_hoy": "2026-12-09",
+      "dia_semana": "miércoles",
+      "zona_horaria": "America/Bogota",
+      "contacto": "Ana",
+      "mensaje_de_ella": "Perfecto, mañana te mando el contrato. ¿Me pasas tu dirección para el envío?",
+      "ultimo_mensaje_del_contacto": "¿Ya tienes el contrato listo?"
+    },
+    "ejemplo_salida": {
+      "promesa": {
+        "titulo": "Enviar el contrato a Ana",
+        "primer_paso": "Abrir la carpeta Contratos y buscar el archivo de Ana",
+        "fecha_limite": "2026-12-10",
+        "urgencia": "alta"
+      },
+      "espera": {
+        "titulo": "Recibir la dirección de Ana",
+        "recordatorio_borrador": "Hola Ana, ¿me compartes tu dirección para enviarte el contrato?"
+      }
+    }
+  },
+  "whisper": {
+    "modelo": "whisper-1",
+    "prompt": "Nota de voz personal en español latinoamericano. Puede mencionar tareas, pagos, citas y nombres de personas.",
+    "notas": "No fijar 'language' para que transcriba audios de terceros en su idioma original. Para notas propias se puede fijar language='es'."
+  }
+}
