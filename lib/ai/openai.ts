@@ -82,13 +82,38 @@ export const ContactoSchema = z.object({
   preguntas: z.array(z.string()),
   mensaje: z.string(),
   titulo_tarea: z.string(),
+  proyecto: z.string().nullable(),
 });
 export type Contacto = z.infer<typeof ContactoSchema>;
+
+export const ProyectoSchema = z.object({
+  nombre: z.string().min(1).max(80),
+  resumen: z.string(),
+  ficha: z.array(z.object({ campo: z.string(), valor: z.string() })),
+  plantilla: z.string().nullable(),
+  buscar: z.boolean(),
+  consulta_busqueda: z.string(),
+  ubicacion: z.object({ ciudad: z.string().nullable(), region: z.string().nullable(), pais: z.string().nullable() }).nullable(),
+  siguiente_paso: z.object({ titulo: z.string().min(1), primer_paso: z.string().min(1), urgencia: z.enum(['baja', 'media', 'alta']) }),
+});
+export type Proyecto = z.infer<typeof ProyectoSchema>;
+
+export const BusquedaSchema = z.object({
+  opciones: z.array(z.object({
+    titulo: z.string().min(1),
+    resumen: z.string(),
+    precio: z.string().nullable(),
+    url: z.string(),
+    telefono: z.string().nullable(),
+    contacto_nombre: z.string().nullable(),
+  })),
+});
+export type Busqueda = z.infer<typeof BusquedaSchema>;
 
 // ---------- Llamada genérica con Structured Outputs ----------
 
 type PromptKey = 'clasificacion_notas' | 'borradores_multilingues' | 'resumen_matutino' | 'seguimiento_saliente'
-  | 'revision_historial' | 'contacto_nuevo';
+  | 'revision_historial' | 'contacto_nuevo' | 'proyecto_desde_mensaje';
 
 /** Foto para los prompts con visión (gpt-4o-mini acepta imágenes). */
 export interface ImageInput { data: Buffer; mimeType: string }
@@ -188,9 +213,59 @@ export interface ContactoInput {
   tono: string;
   firma: string | null;
   nombre_usuaria: string | null;
+  proyectos: string[];
 }
 export const prepareContact = (input: ContactoInput, image?: ImageInput) =>
   structured('contacto_nuevo', input, ContactoSchema, image);
+
+export interface ProyectoInput {
+  mensaje: string;
+  fecha_hoy: string;
+  zona_horaria: string;
+  plantillas: string[];
+  proyectos: string[];
+}
+export const projectFromMessage = (input: ProyectoInput) =>
+  structured('proyecto_desde_mensaje', input, ProyectoSchema);
+
+export interface BusquedaInput {
+  resumen: string;
+  ficha: { campo: string; valor: string }[];
+  consulta: string;
+  ubicacion: Proyecto['ubicacion'];
+  zona_horaria: string;
+}
+
+/**
+ * Busca opciones en internet con la herramienta web_search de la Responses API
+ * (~1-2 centavos de dólar por búsqueda con gpt-4o-mini). Devuelve solo lo que el esquema permite.
+ */
+export async function searchOptions(input: BusquedaInput): Promise<Busqueda> {
+  const p = prompts.busqueda_opciones;
+  const rf = p.response_format.json_schema;
+  const loc = input.ubicacion;
+  const res = await openai().responses.create({
+    model: env.openaiModel,
+    temperature: p.temperature,
+    instructions: p.system,
+    input: JSON.stringify(input),
+    tools: [{
+      type: 'web_search',
+      search_context_size: 'medium',
+      user_location: {
+        type: 'approximate',
+        country: loc?.pais && /^[A-Z]{2}$/i.test(loc.pais) ? loc.pais.toUpperCase() : undefined,
+        city: loc?.ciudad ?? undefined,
+        region: loc?.region ?? undefined,
+        timezone: input.zona_horaria,
+      },
+    }],
+    text: { format: { type: 'json_schema', name: rf.name, schema: rf.schema as Record<string, unknown>, strict: true } },
+  }, { timeout: 90_000 });
+  const content = res.output_text;
+  if (!content) throw new Error('Respuesta vacía de la búsqueda');
+  return BusquedaSchema.parse(JSON.parse(content));
+}
 
 /** Transcribe un audio con whisper-1. Para notas propias se fija español. */
 export async function transcribe(

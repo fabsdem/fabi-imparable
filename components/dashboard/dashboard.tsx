@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Feather, Loader2, Settings, WifiOff } from 'lucide-react';
+import { Feather, FolderOpen, Loader2, Settings, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useDashboard } from '@/lib/dashboard/use-dashboard';
@@ -54,6 +54,9 @@ export function Dashboard() {
                 <Feather /> Modo suave
               </Button>
             )}
+            <Button asChild size="sm" variant="ghost">
+              <Link href="/proyectos"><FolderOpen /> Proyectos</Link>
+            </Button>
             <Button asChild size="icon" variant="ghost" aria-label="Ajustes">
               <Link href="/ajustes"><Settings /></Link>
             </Button>

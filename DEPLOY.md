@@ -62,6 +62,7 @@ Recomiendo **WAHA con el motor NOWEB**: es una sola pieza, gasta menos memoria y
    4. `supabase/migrations/0004_hechas_liberan_lugar.sql` (las tareas hechas liberan su lugar en Hoy)
    5. `supabase/migrations/0005_historial.sql` (revisión del historial de WhatsApp)
    6. `supabase/migrations/0006_contactar.sql` (contactar a un número desde una foto, con plantillas de preguntas)
+   7. `supabase/migrations/0007_proyectos.sql` (proyectos desde un mensaje, con búsqueda de opciones)
 
    > Si ya corriste algunas, sigue desde la que te falta. No hay que repetir nada.
 

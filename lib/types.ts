@@ -5,6 +5,11 @@ export type Urgencia = 'baja' | 'media' | 'alta';
 
 export interface UserSettings {
   user_id: string;
+  /** Migración 0007: "búscalo" se aplica a la nota anterior */
+  ultima_nota_texto?: string | null;
+  ultima_nota_message_id?: string | null;
+  ultima_nota_at?: string | null;
+  ultimo_proyecto_id?: string | null;
   display_name: string | null;
   timezone: string;
   morning_briefing_time: string;
@@ -66,6 +71,7 @@ export interface IncomingMessage {
   /** 'contacto_nuevo' = primer mensaje a un número nuevo (migración 0006) */
   tipo_buzon?: 'respuesta' | 'contacto_nuevo';
   plantilla_preguntas?: string[] | null;
+  project_opcion_id?: string | null;
 }
 
 /** Contexto de una usuaria durante el procesamiento de un evento. */

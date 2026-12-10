@@ -67,6 +67,17 @@ Manda a tu chat propio la foto de un letrero con el pie de foto "contáctalo par
 
 Las plantillas (ej. **Local**: disponibilidad, uso de suelo, renta, comisión) se editan en **Ajustes → Contactar**. Una foto sin pie de foto se sigue ignorando. Código: `lib/bot/contact.ts`, migración `0006_contactar.sql`.
 
+## Proyectos desde un mensaje
+
+Reenvía a tu chat propio un mensaje (ej. un cliente que busca local) y escribe **"búscalo"**. Si no quieres búsqueda, escribe **"haz proyecto"**. También sirve en una sola línea: `haz proyecto: busco local de 80 m2 en el centro`, o pegando el mensaje en **Proyectos** en la app.
+
+- `gpt-4o-mini` (prompt `proyecto_desde_mensaje`) arma un **proyecto** con nombre corto, una **ficha** (zona, tamaño, presupuesto, fecha…) y **un solo siguiente paso** de menos de 5 minutos. Si es urgente y cabe, ese paso sube a Hoy. La tarea que la nota reenviada había creado se suelta, para que no quede duplicada.
+- **Búsqueda:** usa la herramienta `web_search` de la Responses API de OpenAI con la misma clave, sin cuentas nuevas. Cuesta unos 1 a 2 centavos de dólar por búsqueda. Guarda de 3 a 6 **opciones** numeradas, con enlace, y teléfono solo si aparece publicado.
+- **Contactar:** `contacta 1 3` en WhatsApp, o el botón **Preparar mensaje**, prepara el primer mensaje con la plantilla del proyecto en el Buzón. **Nunca se envía sin tu OK.**
+- **Estados de cada opción:** por contactar → esperando respuesta (al enviar) → interesa o descartado (a mano). Cuando contestan, la opción se marca "Respondió".
+- **Fotos:** una foto de letrero que la IA reconoce como parte de un proyecto activo se suma como opción del proyecto.
+- **Código:** `lib/bot/project.ts`, `app/api/proyectos/route.ts`, `components/projects/`, migración `0007_proyectos.sql`.
+
 ## Etapa 2: backend
 
 ## Estructura
@@ -85,7 +96,8 @@ supabase/migrations/0003_etapa3.sql   Letras del Buzón por WhatsApp e interrupt
 supabase/migrations/0004_hechas_liberan_lugar.sql   Las hechas liberan su lugar: máx. 3 pendientes a la vez
 supabase/migrations/0005_historial.sql   Revisión del historial: anti-duplicados y registro
 supabase/migrations/0006_contactar.sql   Plantillas de preguntas y primeros mensajes a contactos nuevos
-tests/             84 pruebas (vitest)
+supabase/migrations/0007_proyectos.sql   Proyectos desde un mensaje: ficha, opciones y última nota
+tests/             90 pruebas (vitest)
 app/api/capture/route.ts             Captura rápida desde el dashboard
 app/api/whatsapp/qr/route.ts         QR para Ajustes
 ```

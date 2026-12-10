@@ -12,7 +12,7 @@ import { processEvent } from '@/lib/bot/process-event';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 120; // "búscalo" busca en internet (hasta ~1 min)
 
 export async function POST(req: Request) {
   if (!hasSecret(req, env.webhookSecret)) {

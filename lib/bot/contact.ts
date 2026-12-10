@@ -52,6 +52,8 @@ export interface ContactRequest {
   /** whatsapp: la tarjeta para aprobar se manda al chat propio; dashboard: queda en el Buzón */
   source: 'whatsapp' | 'dashboard';
   messageId: string;
+  /** Viene de "contacta 1 3": la opción del proyecto ya existe */
+  opcion?: { id: string; projectId: string };
 }
 
 export type ContactResult =
@@ -66,8 +68,10 @@ export function looksLikeContactText(text: string): boolean {
 }
 
 export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): Promise<ContactResult> {
-  const { data: plantillas } = await db().from('plantillas_contacto').select('nombre, preguntas')
-    .eq('user_id', ctx.userId).order('nombre');
+  const [{ data: plantillas }, { data: proyectos }] = await Promise.all([
+    db().from('plantillas_contacto').select('nombre, preguntas').eq('user_id', ctx.userId).order('nombre'),
+    db().from('projects').select('id, nombre').eq('user_id', ctx.userId).eq('archivado', false).order('orden'),
+  ]);
 
   const ai = await prepareContact({
     instruccion: req.instruccion,
@@ -76,6 +80,7 @@ export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): P
     tono: ctx.settings.tono_respuestas,
     firma: ctx.settings.firma,
     nombre_usuaria: ctx.settings.display_name,
+    proyectos: req.opcion ? [] : (proyectos ?? []).map((p) => p.nombre as string),
   }, req.image);
 
   if (!ai.es_contacto) return { handled: false, contexto: ai.contexto || null };
@@ -101,7 +106,14 @@ export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): P
   }
 
   const nombre = ai.contacto_nombre?.trim() || prettyPhone(digits);
-  if (!chatId) return { handled: true, reply: await saveCallTask(ctx, ai, digits, nombre, req) };
+  // ¿Es parte de un proyecto? (de "contacta 1 3" o porque la IA lo reconoció)
+  const proyecto = req.opcion
+    ? { id: req.opcion.projectId }
+    : (proyectos ?? []).find((p) => ai.proyecto && (p.nombre as string).toLowerCase() === ai.proyecto.toLowerCase()) ?? null;
+  const opcionId = req.opcion?.id
+    ?? (proyecto ? await addPhotoOption(ctx, proyecto.id as string, ai, digits, chatId) : null);
+
+  if (!chatId) return { handled: true, reply: await saveCallTask(ctx, ai, digits, nombre, req, proyecto?.id as string | undefined, opcionId) };
 
   const { data: row, error } = await db().from('incoming_messages').insert({
     user_id: ctx.userId,
@@ -120,6 +132,7 @@ export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): P
     prioridad: 'normal',
     tipo_buzon: 'contacto_nuevo',
     plantilla_preguntas: ai.preguntas,
+    project_opcion_id: opcionId,
     sugerencia_tarea: {
       tipo: 'seguimiento',
       titulo: ai.titulo_tarea || `Esperar respuesta de ${nombre}`,
@@ -127,8 +140,12 @@ export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): P
     },
   }).select('id').single();
   if (error) throw error;
+  if (opcionId) {
+    await db().from('project_opciones').update({ incoming_message_id: row.id, chat_jid: chatId, telefono: digits }).eq('id', opcionId);
+  }
 
   const plantilla = ai.plantilla ? ` con tus preguntas de *${ai.plantilla}*` : '';
+  const enProyecto = proyecto && !req.opcion && 'nombre' in proyecto ? `\n📁 Lo sumé a *${proyecto.nombre as string}*.` : '';
   if (req.source === 'whatsapp' && ctx.settings.aprobar_por_whatsapp) {
     const code = await assignCode(ctx, row.id as string);
     if (code) {
@@ -138,21 +155,25 @@ export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): P
           `📇 *${nombre}*${ai.contexto ? `: ${ai.contexto}` : ''}`,
           `✍️ ${code}: "${ai.mensaje}"`,
           `Responde: ok ${code} · editar ${code} tu texto · no ${code}`,
-        ].join('\n'),
+        ].join('\n') + enProyecto,
       };
     }
   }
   return {
     handled: true,
-    reply: `Listo: preparé el mensaje para ${nombre}${plantilla}. Está en tu Buzón y no se envía hasta que lo apruebes.`,
+    reply: `Listo: preparé el mensaje para ${nombre}${plantilla}. Está en tu Buzón y no se envía hasta que lo apruebes.${enProyecto}`,
   };
 }
 
 /** El número no tiene WhatsApp: tarea para llamar, con las preguntas anotadas. */
-async function saveCallTask(ctx: UserCtx, ai: Contacto, digits: string, nombre: string, req: ContactRequest): Promise<string> {
+async function saveCallTask(
+  ctx: UserCtx, ai: Contacto, digits: string, nombre: string, req: ContactRequest,
+  projectId?: string, opcionId?: string | null,
+): Promise<string> {
   const tel = prettyPhone(digits);
-  const { error } = await db().from('tasks').insert({
+  const { data: task, error } = await db().from('tasks').insert({
     user_id: ctx.userId,
+    project_id: projectId ?? null,
     tipo: 'accion_propia',
     estado: 'backlog',
     titulo: `Llamar a ${nombre}`.slice(0, 200),
@@ -163,7 +184,29 @@ async function saveCallTask(ctx: UserCtx, ai: Contacto, digits: string, nombre: 
     contacto_nombre: nombre,
     origen: 'contacto_nuevo',
     origen_message_id: req.source === 'whatsapp' ? req.messageId : null,
-  });
+  }).select('id').single();
   if (error) throw error;
+  if (opcionId) await db().from('project_opciones').update({ task_id: task.id, telefono: digits }).eq('id', opcionId);
   return `El ${tel} no tiene WhatsApp. Te dejé la tarea "Llamar a ${nombre}" con las preguntas anotadas.`;
+}
+
+/** Una foto o un número reconocido como parte de un proyecto se suma como opción. */
+async function addPhotoOption(ctx: UserCtx, projectId: string, ai: Contacto, digits: string, chatId: string | null): Promise<string | null> {
+  for (let intento = 0; intento < 3; intento++) {
+    const { data: ult } = await db().from('project_opciones').select('numero')
+      .eq('project_id', projectId).order('numero', { ascending: false }).limit(1);
+    const { data, error } = await db().from('project_opciones').insert({
+      user_id: ctx.userId,
+      project_id: projectId,
+      numero: ((ult?.[0]?.numero as number | undefined) ?? 0) + 1,
+      titulo: (ai.contexto || ai.contacto_nombre || prettyPhone(digits)).slice(0, 200),
+      telefono: digits,
+      contacto_nombre: ai.contacto_nombre,
+      chat_jid: chatId,
+      fuente: 'foto',
+    }).select('id').single();
+    if (!error) return data.id as string;
+    if (error.code !== '23505') { console.error('[contacto] no se pudo sumar la opción', error); return null; }
+  }
+  return null;
 }

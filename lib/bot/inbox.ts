@@ -15,6 +15,9 @@ export async function markFollowupReplied(ctx: UserCtx, ev: WaMessageEvent): Pro
     .eq('user_id', ctx.userId).eq('estado', 'esperando').in('contacto_jid', jids)
     .select('id');
   if (error) throw error;
+  // Si era una opción de un proyecto, queda marcada como "respondió"
+  await db().from('project_opciones').update({ respondio_at: new Date().toISOString() })
+    .eq('user_id', ctx.userId).in('chat_jid', jids).is('respondio_at', null);
   return data?.length ?? 0;
 }
 
