@@ -6,7 +6,7 @@
  */
 import { env } from '@/lib/env';
 import { isGroupJid, isStatusOrBroadcastJid } from './jid';
-import { WhatsAppError, type WaEvent, type WaMessageEvent, type WhatsAppClient } from './types';
+import { WhatsAppError, type WaChatSummary, type WaEvent, type WaHistoryMessage, type WaMessageEvent, type WhatsAppClient } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -64,6 +64,39 @@ export function parseWahaWebhook(body: Any): WaEvent | null {
   };
 }
 
+function toDate(ts: unknown): Date | null {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return new Date(n > 1e12 ? n : n * 1000); // acepta segundos o milisegundos
+}
+
+/** Normaliza la respuesta de /chats/overview. Exportada para pruebas. */
+export function parseWahaChats(body: unknown): WaChatSummary[] {
+  const list = Array.isArray(body) ? body : [];
+  return list
+    .map((c: Any) => ({
+      chatId: serializedId(c?.id) ?? '',
+      name: c?.name ?? undefined,
+      lastTimestamp: toDate(c?.lastMessage?.timestamp ?? c?._chat?.conversationTimestamp ?? c?.timestamp),
+    }))
+    .filter((c) => c.chatId)
+    .sort((a, b) => (b.lastTimestamp?.getTime() ?? 0) - (a.lastTimestamp?.getTime() ?? 0));
+}
+
+/** Normaliza la respuesta de /chats/{id}/messages. Exportada para pruebas. */
+export function parseWahaMessages(body: unknown): WaHistoryMessage[] {
+  const list = Array.isArray(body) ? body : [];
+  return list
+    .map((m: Any) => {
+      const body = typeof m?.body === 'string' ? m.body.trim() : '';
+      const mime: string = m?.media?.mimetype ?? '';
+      const text = body || (m?.hasMedia ? (mime.startsWith('audio/') ? '[nota de voz]' : '[archivo]') : '');
+      return { id: serializedId(m?.id) ?? '', fromMe: !!m?.fromMe, text, timestamp: toDate(m?.timestamp) ?? new Date(0) };
+    })
+    .filter((m) => m.id && m.text)
+    .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+}
+
 export function wahaClient(session: string): WhatsAppClient {
   const base = env.wahaUrl;
   const headers = { 'Content-Type': 'application/json', 'X-Api-Key': env.wahaKey };
@@ -86,6 +119,28 @@ export function wahaClient(session: string): WhatsAppClient {
       const res = await fetch(ev.audio.url, { headers: { 'X-Api-Key': env.wahaKey }, cache: 'no-store' });
       if (!res.ok) throw new WhatsAppError(`WAHA media respondió ${res.status}`, res.status);
       return { data: Buffer.from(await res.arrayBuffer()), mimeType: ev.audio.mimeType };
+    },
+
+    async listRecentChats(limit) {
+      const res = await fetch(`${base}/api/${encodeURIComponent(session)}/chats/overview?limit=${limit}&offset=0`, { headers, cache: 'no-store' });
+      const body: Any = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new WhatsAppError(
+          `WAHA no devolvió los chats (${res.status}). ¿La sesión tiene el "store" de NOWEB activado?`, res.status, body);
+      }
+      return parseWahaChats(body);
+    },
+
+    async getChatMessages(chatId, since, limit) {
+      const qs = new URLSearchParams({
+        limit: String(limit),
+        downloadMedia: 'false',
+        'filter.timestamp.gte': String(Math.floor(since.getTime() / 1000)),
+      });
+      const res = await fetch(`${base}/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chatId)}/messages?${qs}`, { headers, cache: 'no-store' });
+      const body: Any = await res.json().catch(() => null);
+      if (!res.ok) throw new WhatsAppError(`WAHA no devolvió los mensajes de ${chatId} (${res.status})`, res.status, body);
+      return parseWahaMessages(body);
     },
 
     async getQr() {

@@ -402,6 +402,101 @@
       }
     }
   },
+  "revision_historial": {
+    "temperature": 0.1,
+    "system": "Eres el revisor de historial de FABI IMPARABLE, el asistente de una persona con TDAH. Recibes los últimos mensajes de UN chat de WhatsApp entre ella y otra persona. Tu trabajo es encontrar lo que quedó PENDIENTE y que ella podría olvidar. Todo lo que encuentres se guardará como NO urgente, así que no exageres.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- fecha_hoy (YYYY-MM-DD).\n- contacto: nombre de la otra persona (puede ser un número).\n- mensajes: del más antiguo al más reciente, cada uno con \"de\" (\"ella\" o \"contacto\"), \"fecha\" (YYYY-MM-DD) y \"texto\". \"[nota de voz]\" o \"[archivo]\" significa que no hay texto.\n\nTIPOS DE PENDIENTE (devuelve como máximo 2 en total, los más importantes):\n1) \"responder\": el contacto le preguntó o pidió algo que necesita respuesta, y ella NO contestó después. No cuenta si el último mensaje es un cierre (\"ok\", \"gracias\", \"👍\"), un saludo sin pregunta, publicidad o algo que ya se resolvió más adelante en el chat.\n2) \"promesa\": ella se comprometió a hacer algo concreto (\"te lo mando\", \"lo reviso\", \"te aviso\") y en el chat no hay señal de que lo haya hecho.\n3) \"espera\": ella pidió o preguntó algo que necesita, y el contacto no respondió después.\n\nSi el chat está cerrado, es solo social o no hay nada claro, devuelve \"pendientes\": []. Ante la duda, NO crees el pendiente: es peor llenar su lista de falsas alarmas.\n\nPARA CADA PENDIENTE:\n- tipo: \"responder\", \"promesa\" o \"espera\".\n- titulo: máximo 8 palabras, en español, verbo en infinitivo, incluye al contacto. Ej.: \"Responder a Ana sobre la cena\", \"Enviar el contrato a Luis\", \"Recibir la factura de Pedro\".\n- primer_paso: acción física de menos de 5 minutos, máximo 15 palabras, en español. Ej.: \"Abrir el chat de Ana y leer su último mensaje\".\n- mensaje_sugerido: 1 a 2 oraciones, en el MISMO idioma del chat, listas para enviar: la respuesta (responder), un aviso de avance (promesa) o un recordatorio amable (espera). Si han pasado muchos días, que suene natural, sin disculpas exageradas.\n- fecha_origen: la fecha (YYYY-MM-DD) del mensaje que originó el pendiente.\n\nNunca uses el emoji 🤖. Responde solo con el JSON del esquema.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "revision_historial",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pendientes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "responder",
+                      "promesa",
+                      "espera"
+                    ]
+                  },
+                  "titulo": {
+                    "type": "string"
+                  },
+                  "primer_paso": {
+                    "type": "string"
+                  },
+                  "mensaje_sugerido": {
+                    "type": "string"
+                  },
+                  "fecha_origen": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tipo",
+                  "titulo",
+                  "primer_paso",
+                  "mensaje_sugerido",
+                  "fecha_origen"
+                ]
+              }
+            }
+          },
+          "required": [
+            "pendientes"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "fecha_hoy": "2026-12-09",
+      "contacto": "Luis",
+      "mensajes": [
+        {
+          "de": "contacto",
+          "fecha": "2026-11-20",
+          "texto": "Fabi, ¿me puedes mandar el contrato firmado cuando puedas?"
+        },
+        {
+          "de": "ella",
+          "fecha": "2026-11-20",
+          "texto": "Claro, te lo mando esta semana"
+        },
+        {
+          "de": "ella",
+          "fecha": "2026-11-21",
+          "texto": "Por cierto, ¿me confirmas la dirección de la oficina?"
+        }
+      ]
+    },
+    "ejemplo_salida": {
+      "pendientes": [
+        {
+          "tipo": "promesa",
+          "titulo": "Enviar el contrato firmado a Luis",
+          "primer_paso": "Buscar el contrato en la carpeta Descargas",
+          "mensaje_sugerido": "Hola Luis, ya casi tengo el contrato firmado, te lo envío en estos días.",
+          "fecha_origen": "2026-11-20"
+        },
+        {
+          "tipo": "espera",
+          "titulo": "Recibir la dirección de la oficina de Luis",
+          "primer_paso": "Abrir el chat de Luis",
+          "mensaje_sugerido": "Hola Luis, ¿me confirmas la dirección de la oficina cuando puedas?",
+          "fecha_origen": "2026-11-21"
+        }
+      ]
+    }
+  },
   "whisper": {
     "modelo": "whisper-1",
     "prompt": "Nota de voz personal en español latinoamericano. Puede mencionar tareas, pagos, citas y nombres de personas.",

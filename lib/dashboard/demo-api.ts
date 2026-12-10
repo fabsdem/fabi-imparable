@@ -12,7 +12,7 @@ const settings: UserSettings = {
   user_id: 'demo', display_name: 'Fabi', timezone: tz, morning_briefing_time: '07:30:00', briefing_activo: true,
   ultimo_briefing_fecha: today, tono_respuestas: 'cálido, breve y directo; sin formalidades innecesarias', firma: null,
   idioma_base: 'es', modo_baja_energia: false, modo_baja_energia_fecha: null, focus_minutos_default: 25,
-  wa_provider: 'evolution', wa_instance_name: 'fabi', wa_own_jid: '5215512345678@s.whatsapp.net', wa_own_lid: null,
+  wa_provider: 'waha', wa_instance_name: 'default', wa_own_jid: '5215512345678@s.whatsapp.net', wa_own_lid: null,
   wa_estado: 'conectado', aprobar_por_whatsapp: true, detectar_promesas: true,
 };
 
@@ -105,6 +105,13 @@ export function demoApi(): DashboardApi {
     async createProject(nombre, color) { data.projects.push({ id: `p${Date.now()}`, nombre, color, archivado: false, orden: data.projects.length }); emit(); },
     async updateProject(id, p) { Object.assign(data.projects.find((x) => x.id === id)!, p); emit(); },
     async getQr() { await wait(); return { connected: true as const }; },
+    async scanHistory() {
+      await wait(1500);
+      data.tasks.push(task({ titulo: 'Responder a Carolina sobre el viaje', primer_paso: 'Abrir el chat de Carolina y leer su último mensaje', urgencia: 'baja', origen: 'historial', contacto_nombre: 'Carolina' }));
+      emit();
+      return { chatsRevisados: 23, pendientesCreados: 1 };
+    },
+    async lastHistoryScan() { return null; },
     async signOut() { /* demo */ },
   };
 }

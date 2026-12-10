@@ -61,9 +61,20 @@ export const SalienteSchema = z.object({
 });
 export type Saliente = z.infer<typeof SalienteSchema>;
 
+export const HistorialSchema = z.object({
+  pendientes: z.array(z.object({
+    tipo: z.enum(['responder', 'promesa', 'espera']),
+    titulo: z.string().min(1).max(200),
+    primer_paso: z.string().min(1).max(200),
+    mensaje_sugerido: z.string(),
+    fecha_origen: z.string(),
+  })).max(5),
+});
+export type Historial = z.infer<typeof HistorialSchema>;
+
 // ---------- Llamada genérica con Structured Outputs ----------
 
-type PromptKey = 'clasificacion_notas' | 'borradores_multilingues' | 'resumen_matutino' | 'seguimiento_saliente';
+type PromptKey = 'clasificacion_notas' | 'borradores_multilingues' | 'resumen_matutino' | 'seguimiento_saliente' | 'revision_historial';
 
 async function structured<T>(key: PromptKey, input: unknown, schema: z.ZodType<T>): Promise<T> {
   const p = prompts[key];
@@ -135,6 +146,14 @@ export interface SalienteInput {
 }
 export const analyzeOutgoing = (input: SalienteInput) =>
   structured('seguimiento_saliente', input, SalienteSchema);
+
+export interface HistorialInput {
+  fecha_hoy: string;
+  contacto: string;
+  mensajes: { de: 'ella' | 'contacto'; fecha: string; texto: string }[];
+}
+export const reviewChatHistory = (input: HistorialInput) =>
+  structured('revision_historial', input, HistorialSchema);
 
 /** Transcribe un audio con whisper-1. Para notas propias se fija español. */
 export async function transcribe(

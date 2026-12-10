@@ -60,6 +60,7 @@ export async function buildBriefingInput(ctx: UserCtx): Promise<BriefingInput> {
   const { data: segs } = await db().from('v_seguimientos')
     .select('id, contacto_nombre, titulo, dias_esperando, recordatorio_borrador')
     .eq('user_id', ctx.userId)
+    .neq('origen', 'historial') // lo del historial es no urgente: no va al resumen
     .order('dias_esperando', { ascending: false })
     .limit(2);
 
