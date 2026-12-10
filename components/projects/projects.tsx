@@ -2,10 +2,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ArrowLeft, FolderOpen, Loader2, Search, Sparkles } from 'lucide-react';
+import { ArrowLeft, Loader2, Plus, Search, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+import { ProjectsPanel } from '@/components/dashboard/projects-panel';
+import type { Area } from '@/lib/dashboard/types';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useDashboard } from '@/lib/dashboard/use-dashboard';
@@ -48,13 +52,39 @@ function NewFromMessage() {
   );
 }
 
+const COLORES = ['#7dd3c0', '#c4b5fd', '#fcd34d', '#fda4af', '#93c5fd', '#a1a1aa'];
+
+/** Proyecto sencillo: solo nombre y área (ej. "Newsletter CREX"). */
+function NewSimple({ count }: { count: number }) {
+  const { api } = useDashboard();
+  const [nombre, setNombre] = useState('');
+  const [area, setArea] = useState<Area>('trabajo');
+  const [busy, setBusy] = useState(false);
+  async function crear(e: React.FormEvent) {
+    e.preventDefault();
+    if (nombre.trim().length < 2) return;
+    setBusy(true);
+    try { await api.createProject(nombre.trim(), COLORES[count % COLORES.length], area); setNombre(''); toast.success('Proyecto creado.'); }
+    catch (err) { toast.error((err as Error).message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form onSubmit={crear} className="flex flex-wrap items-center gap-2">
+      <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="O un proyecto sencillo: escribe el nombre" aria-label="Nombre del proyecto" maxLength={60} className="min-w-48 flex-1" disabled={busy} />
+      <NativeSelect value={area} onChange={(e) => setArea(e.target.value as Area)} aria-label="Área" className="w-auto" disabled={busy}>
+        <option value="trabajo">Trabajo · CREX</option>
+        <option value="personal">Personal</option>
+      </NativeSelect>
+      <Button type="submit" variant="secondary" disabled={busy || nombre.trim().length < 2}><Plus /> Crear</Button>
+    </form>
+  );
+}
+
 export function ProjectsPage() {
   const { data, derived } = useDashboard();
   if (!data || !derived) {
     return <div className="flex h-dvh items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
   }
-  const activos = data.projects.filter((p) => !p.archivado);
-  const abiertas = (id: string) => data.tasks.filter((t) => t.project_id === id && t.estado !== 'hecha').length;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 pb-24 pt-6">
@@ -64,24 +94,9 @@ export function ProjectsPage() {
       </header>
 
       <NewFromMessage />
+      <NewSimple count={data.projects.length} />
 
-      <ul className="flex flex-col divide-y rounded-xl border bg-card">
-        {activos.map((p) => (
-          <li key={p.id}>
-            <Link href={`/proyectos/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/50">
-              <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{p.nombre}</span>
-                {p.resumen && <span className="block truncate text-sm text-muted-foreground">{p.resumen}</span>}
-              </span>
-              <span className="text-sm text-muted-foreground tabular-nums">{abiertas(p.id) || ''}</span>
-            </Link>
-          </li>
-        ))}
-        {activos.length === 0 && (
-          <li className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground"><FolderOpen className="size-4" /> Aún no hay proyectos.</li>
-        )}
-      </ul>
+      <ProjectsPanel proyectos={derived.proyectos} footer={false} />
     </div>
   );
 }

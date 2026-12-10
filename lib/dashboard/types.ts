@@ -1,4 +1,7 @@
-import type { IncomingMessage, Task, UserSettings } from '@/lib/types';
+import type { Cuadrante, IncomingMessage, Task, UserSettings } from '@/lib/types';
+
+export type Area = 'trabajo' | 'personal';
+export type Importancia = 'alta' | 'media' | 'baja';
 
 export interface Project {
   id: string;
@@ -12,6 +15,10 @@ export interface Project {
   plantilla_nombre?: string | null;
   origen_texto?: string | null;
   ultima_busqueda_at?: string | null;
+  // Migración 0008: Trabajo (CREX) o Personal, importancia y último movimiento
+  area?: Area;
+  importancia?: Importancia;
+  ultimo_movimiento_at?: string;
 }
 
 export type OpcionEstado = 'por_contactar' | 'esperando' | 'interesa' | 'descartado';
@@ -35,7 +42,7 @@ export interface ProjectOption {
 export interface ProjectDetail {
   project: Project;
   opciones: ProjectOption[];
-  /** Tareas abiertas del proyecto (Hoy, Backlog y Esperando) */
+  /** Tareas del proyecto: abiertas (Hoy, Backlog y Esperando) y las últimas hechas */
   tasks: DashTask[];
 }
 
@@ -72,7 +79,20 @@ export interface DashboardData {
   projects: Project[];
   tasks: DashTask[];
   inbox: InboxItem[];
+  /** Cuántas tareas hechas tiene cada proyecto (para la barra de avance) */
+  hechasPorProyecto: Record<string, number>;
 }
+
+/** Cambios de una tarea desde la matriz o la tabla del proyecto */
+export interface TaskPatch {
+  project_id?: string | null;
+  cuadrante?: Cuadrante;
+  fecha_limite?: string | null;
+  /** 'backlog' = por hacer · 'esperando' = depende de otra persona. Para Musts y Hecha usa promoteTask / completeTask. */
+  estado?: 'backlog' | 'esperando';
+}
+
+export interface CaptureOptions { projectId?: string | null; brainDrop?: boolean }
 
 export type InboxAction =
   | { action: 'approve'; incomingId: string }
@@ -102,10 +122,11 @@ export interface DashboardApi {
   remind(taskId: string, text: string): Promise<void>;
   inbox(action: InboxAction): Promise<void>;
   /** image: data URL (jpeg) ya reducida en el navegador */
-  capture(text: string, image?: string): Promise<string>;
+  capture(text: string, image?: string, opts?: CaptureOptions): Promise<string>;
+  updateTask(id: string, patch: TaskPatch): Promise<void>;
   updateSettings(patch: SettingsPatch): Promise<void>;
-  createProject(nombre: string, color: string): Promise<void>;
-  updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado'>>): Promise<void>;
+  createProject(nombre: string, color: string, area?: Area): Promise<void>;
+  updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado' | 'area' | 'importancia'>>): Promise<void>;
   getQr(): Promise<{ qrBase64: string } | { connected: true }>;
   /** Consulta el estado real de WhatsApp en el puente y lo guarda */
   syncWhatsApp(): Promise<{ estado: UserSettings['wa_estado']; motivo: string | null }>;

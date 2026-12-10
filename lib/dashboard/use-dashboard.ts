@@ -4,7 +4,9 @@ import { isDemo } from '@/lib/demo';
 import { localDate } from '@/lib/dates';
 import { demoApi } from './demo-api';
 import { supabaseApi } from './supabase-api';
-import type { DashboardApi, DashboardData, DashTask } from './types';
+import { cuadranteDe, DIAS_PROYECTO_QUIETO } from '@/lib/matrix';
+import type { Cuadrante } from '@/lib/types';
+import type { Area, DashboardApi, DashboardData, DashTask, Importancia, Project } from './types';
 
 let apiSingleton: DashboardApi | null = null;
 export function getApi(): DashboardApi {
@@ -36,7 +38,69 @@ export function deriveColumns(data: DashboardData) {
   const backlog = [...deAyer, ...data.tasks.filter((t) => t.estado === 'backlog')];
   const lowEnergy = data.settings.modo_baja_energia && data.settings.modo_baja_energia_fecha === today;
   const micro = [...pendientes, ...backlog].find((t) => t.es_micro) ?? null;
-  return { today, slots, hoyLleno: pendientes.length >= MAX_HOY, hechasHoy, esperando, backlog, lowEnergy, micro };
+  return {
+    today, slots, hoyLleno: pendientes.length >= MAX_HOY, hechasHoy, esperando, backlog, lowEnergy, micro,
+    matriz: deriveMatrix(backlog), proyectos: deriveProjects(data),
+  };
+}
+
+const ORDEN_CUADRANTE: Record<Cuadrante, number> = { ui: 0, in: 1, un: 2, nn: 3 };
+
+/** Reparte el backlog en los 4 cuadrantes: lo que vence antes va arriba. */
+export function deriveMatrix(backlog: DashTask[]): Record<Cuadrante, DashTask[]> {
+  const m: Record<Cuadrante, DashTask[]> = { ui: [], in: [], un: [], nn: [] };
+  for (const t of backlog) m[cuadranteDe(t)].push(t);
+  for (const k of Object.keys(m) as Cuadrante[]) {
+    m[k].sort((a, b) => (a.fecha_limite ?? '9999').localeCompare(b.fecha_limite ?? '9999') || b.created_at.localeCompare(a.created_at));
+  }
+  return m;
+}
+
+export interface ProjectSummary {
+  project: Project;
+  area: Area;
+  importancia: Importancia;
+  abiertas: number;
+  hechas: number;
+  /** 0 a 100 */
+  avance: number;
+  esperando: number;
+  respondieron: number;
+  siguiente: DashTask | null;
+  diasQuieto: number;
+  quieto: boolean;
+}
+
+const ORDEN_IMPORTANCIA: Record<Importancia, number> = { alta: 0, media: 1, baja: 2 };
+
+/** Un resumen por proyecto: avance, siguiente paso único y si lleva 7+ días quieto. Trabajo y Personal, por importancia. */
+export function deriveProjects(data: DashboardData, now = Date.now()): Record<Area, ProjectSummary[]> {
+  const out: Record<Area, ProjectSummary[]> = { trabajo: [], personal: [] };
+  for (const p of data.projects) {
+    if (p.archivado) continue;
+    const mias = data.tasks.filter((t) => t.project_id === p.id);
+    const abiertas = mias.filter((t) => t.estado === 'hoy' || t.estado === 'backlog');
+    const esperando = mias.filter((t) => t.estado === 'esperando');
+    const hechas = data.hechasPorProyecto?.[p.id] ?? 0;
+    const total = abiertas.length + esperando.length + hechas;
+    // El siguiente paso: lo que está en Musts primero; luego por cuadrante y lo más antiguo
+    const siguiente = [...abiertas].sort((a, b) =>
+      (a.estado === 'hoy' ? 0 : 1) - (b.estado === 'hoy' ? 0 : 1)
+      || ORDEN_CUADRANTE[cuadranteDe(a)] - ORDEN_CUADRANTE[cuadranteDe(b)]
+      || a.created_at.localeCompare(b.created_at))[0] ?? null;
+    const mov = p.ultimo_movimiento_at ? new Date(p.ultimo_movimiento_at).getTime() : now;
+    const diasQuieto = Math.max(0, Math.floor((now - mov) / 864e5));
+    out[p.area ?? 'personal'].push({
+      project: p, area: p.area ?? 'personal', importancia: p.importancia ?? 'media',
+      abiertas: abiertas.length, hechas, avance: total ? Math.round((hechas / total) * 100) : 0,
+      esperando: esperando.length, respondieron: esperando.filter((t) => t.contacto_respondio_at).length,
+      siguiente, diasQuieto, quieto: diasQuieto >= DIAS_PROYECTO_QUIETO,
+    });
+  }
+  for (const a of ['trabajo', 'personal'] as Area[]) {
+    out[a].sort((x, y) => ORDEN_IMPORTANCIA[x.importancia] - ORDEN_IMPORTANCIA[y.importancia] || x.diasQuieto - y.diasQuieto);
+  }
+  return out;
 }
 
 /** Carga los datos, escucha cambios en vivo y deriva las columnas. */

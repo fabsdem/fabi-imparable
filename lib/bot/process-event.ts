@@ -12,6 +12,8 @@ import { runCommand } from './run-command';
 import { downloadAudio, downloadImage, sendBot } from './send';
 import { handleContactRequest, looksLikeContactText } from './contact';
 import { rememberNote } from './project';
+import { handleBrainDrop } from './brain-drop';
+import { looksLikeBrainDrop } from '@/lib/matrix';
 
 export type ProcessResult =
   | 'sin_usuario' | 'conexion' | 'ignorado_bucle' | 'duplicado' | 'ignorado_filtro'
@@ -89,7 +91,11 @@ export async function processEvent(ev: WaEvent): Promise<ProcessResult> {
             result = 'contacto';
           } else {
             await rememberNote(ctx, text, ev.messageId); // por si después escribe "búscalo"
-            await sendBot(ctx, await handleNote(ctx, text, ev.messageId));
+            // Una lista de 3 o más líneas es un Brain Drop: se acomoda en la matriz
+            const reply = looksLikeBrainDrop(text)
+              ? (await handleBrainDrop(ctx, text, { messageId: ev.messageId })).reply
+              : await handleNote(ctx, text, ev.messageId);
+            await sendBot(ctx, reply);
             result = 'nota';
           }
         }

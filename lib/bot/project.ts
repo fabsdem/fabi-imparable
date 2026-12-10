@@ -15,6 +15,7 @@ const COLORES = ['#7dd3c0', '#c4b5fd', '#fcd34d', '#fda4af', '#93c5fd', '#a1a1aa
 /** "búscalo" se aplica a la nota anterior solo si es reciente */
 export const ULTIMA_NOTA_MINUTOS = 30;
 export const MAX_OPCIONES_RESPUESTA = 6;
+export const AREAS_INFO = 'trabajo = CREX (clientes, locales, propiedades, rentas, ventas, comisiones, juntas); personal = casa, salud, familia, dinero propio, trámites propios, ocio';
 
 export interface Opcion {
   id: string; numero: number; titulo: string; resumen: string | null; precio: string | null;
@@ -69,6 +70,7 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     zona_horaria: ctx.settings.timezone,
     plantillas: (plantillas ?? []).map((p) => p.nombre as string),
     proyectos: existentes,
+    areas: AREAS_INFO,
   });
 
   const nombre = uniqueName(ai.nombre, existentes);
@@ -83,6 +85,9 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     consulta_busqueda: ai.consulta_busqueda || null,
     ubicacion: ai.ubicacion,
     origen_texto: req.texto.slice(0, 4000),
+    area: ai.area ?? 'personal',
+    // Un proyecto con algo urgente arranca con importancia alta
+    importancia: ai.siguiente_paso.urgencia === 'alta' ? 'alta' : 'media',
   }).select('id').single();
   if (error) throw error;
   const projectId = project.id as string;
@@ -96,6 +101,7 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     titulo: ai.siguiente_paso.titulo.slice(0, 200),
     primer_paso: ai.siguiente_paso.primer_paso.slice(0, 200),
     urgencia: ai.siguiente_paso.urgencia,
+    cuadrante: ai.siguiente_paso.urgencia === 'alta' ? 'ui' : 'in',
     origen: 'proyecto',
   }).select('id').single();
   if (e2) throw e2;
@@ -109,7 +115,7 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     .update({ ultimo_proyecto_id: projectId, ultima_nota_texto: null, ultima_nota_message_id: null, ultima_nota_at: null })
     .eq('user_id', ctx.userId);
 
-  const lines = [`📁 Proyecto: *${nombre}*`];
+  const lines = [`📁 Proyecto: *${nombre}* (${ai.area === 'trabajo' ? 'Trabajo · CREX' : 'Personal'})`];
   const ficha = ai.ficha.filter((f) => f.campo !== 'Qué').slice(0, 4).map((f) => `${f.campo}: ${f.valor}`).join(' · ');
   if (ficha) lines.push(ficha);
   lines.push(`${slot ? `Subió a Hoy (lugar ${slot})` : 'Siguiente paso'}: ${ai.siguiente_paso.titulo} | Paso 1: ${ai.siguiente_paso.primer_paso}`);

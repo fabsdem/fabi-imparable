@@ -4,11 +4,12 @@ import { Feather, FolderOpen, Loader2, Settings, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useDashboard } from '@/lib/dashboard/use-dashboard';
-import { BacklogColumn } from './backlog';
+import { BrainDrop } from './brain-drop';
 import { FocusBar, FocusProvider } from './focus';
 import { InboxSection } from './inbox';
 import { LowEnergyView } from './low-energy';
-import { QuickCapture } from './quick-capture';
+import { MatrixSection } from './matrix';
+import { ProjectsPanel } from './projects-panel';
 import { TodayColumn } from './today';
 import { WaitingColumn } from './waiting';
 
@@ -37,7 +38,7 @@ export function Dashboard() {
   return (
     <FocusProvider>
       <FocusBar />
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 pb-16 pt-6">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 pb-16 pt-6">
         <header className="flex items-center gap-3">
           <div className="min-w-0">
             <h1 className="text-sm font-semibold tracking-wide text-muted-foreground">FABI IMPARABLE</h1>
@@ -66,15 +67,18 @@ export function Dashboard() {
         {derived.lowEnergy ? (
           <LowEnergyView micro={derived.micro} onExit={() => setLowEnergy(false)} />
         ) : (
-          <>
-            <QuickCapture />
-            <InboxSection items={data.inbox} />
-            <div className="grid gap-8 md:grid-cols-3">
-              <TodayColumn slots={derived.slots} hechas={derived.hechasHoy} defaultMinutes={s.focus_minutos_default} />
-              <WaitingColumn tasks={derived.esperando} />
-              <BacklogColumn tasks={derived.backlog} projects={data.projects} hoyLleno={derived.hoyLleno} />
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-6">
+              <TodayColumn slots={derived.slots} hechas={derived.hechasHoy} defaultMinutes={s.focus_minutos_default} projects={data.projects} />
+              <BrainDrop projects={data.projects} />
+              <MatrixSection matriz={derived.matriz} projects={data.projects} hoyLleno={derived.hoyLleno} />
             </div>
-          </>
+            <aside className="flex min-w-0 flex-col gap-6">
+              <ProjectsPanel proyectos={derived.proyectos} />
+              <InboxSection items={data.inbox} vertical />
+              <WaitingColumn tasks={derived.esperando} />
+            </aside>
+          </div>
         )}
       </div>
     </FocusProvider>

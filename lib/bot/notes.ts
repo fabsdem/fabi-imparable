@@ -2,18 +2,17 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { classifyNote, type Clasificacion } from '@/lib/ai/openai';
 import { localWeekday } from '@/lib/dates';
 import type { UserCtx } from '@/lib/types';
+import { cuadranteFrom, extractTags, matchProject } from '@/lib/matrix';
 import { promoteToToday, todayOccupied } from './db';
 
 const db = () => supabaseAdmin();
 
-interface SavedTask { titulo: string; primer_paso: string; destino: 'hoy' | 'backlog' | 'esperando'; slot: number | null; contacto: string | null }
-
-async function projectIdByName(ctx: UserCtx, name: string | null): Promise<string | null> {
-  if (!name) return null;
-  const { data } = await db().from('projects').select('id, nombre')
-    .eq('user_id', ctx.userId).eq('archivado', false).ilike('nombre', name).limit(1);
-  return data?.[0]?.id ?? null;
+interface SavedTask {
+  id: string; titulo: string; primer_paso: string; destino: 'hoy' | 'backlog' | 'esperando'; slot: number | null;
+  contacto: string | null; proyecto: string | null; porEtiqueta: boolean;
 }
+
+export interface ProjRow { id: string; nombre: string }
 
 /** Busca el chat de un contacto por nombre entre los mensajes recibidos (para recordatorios en un clic). */
 async function contactJidByName(ctx: UserCtx, name: string | null): Promise<string | null> {
@@ -27,8 +26,12 @@ async function contactJidByName(ctx: UserCtx, name: string | null): Promise<stri
 
 type Origen = 'whatsapp_nota' | 'dashboard';
 
-async function saveClassified(ctx: UserCtx, c: Clasificacion, messageId: string, projects: string[], origen: Origen): Promise<SavedTask> {
-  const projectId = projects.length ? await projectIdByName(ctx, c.proyecto) : null;
+async function saveClassified(
+  ctx: UserCtx, c: Clasificacion, messageId: string, projects: ProjRow[], origen: Origen, forced: ProjRow | null,
+): Promise<SavedTask> {
+  // #etiqueta (o el proyecto elegido en la app) manda; si no, lo que adivine la IA
+  const proyecto = forced ?? (c.proyecto ? projects.find((p) => p.nombre.toLowerCase() === c.proyecto!.toLowerCase()) ?? null : null);
+  const projectId = proyecto?.id ?? null;
   const esSeguimiento = c.tipo === 'seguimiento';
 
   const { data: task, error } = await db().from('tasks').insert({
@@ -39,6 +42,7 @@ async function saveClassified(ctx: UserCtx, c: Clasificacion, messageId: string,
     titulo: c.titulo,
     primer_paso: c.primer_paso,
     urgencia: c.urgencia,
+    cuadrante: cuadranteFrom(c, ctx.today),
     fecha_limite: c.fecha_limite,
     es_micro: c.es_micro,
     contacto_nombre: esSeguimiento ? c.contacto : null,
@@ -54,6 +58,9 @@ async function saveClassified(ctx: UserCtx, c: Clasificacion, messageId: string,
   if (c.tipo === 'accion_propia' && c.para_hoy) slot = await promoteToToday(task.id);
 
   return {
+    id: task.id as string,
+    proyecto: proyecto?.nombre ?? null,
+    porEtiqueta: !!forced,
     titulo: c.titulo,
     primer_paso: c.primer_paso,
     destino: esSeguimiento ? 'esperando' : slot ? 'hoy' : 'backlog',
@@ -63,33 +70,64 @@ async function saveClassified(ctx: UserCtx, c: Clasificacion, messageId: string,
 }
 
 function confirmation(t: SavedTask): string {
-  if (t.destino === 'hoy') return `Guardado en Hoy (lugar ${t.slot}): ${t.titulo} | Paso 1: ${t.primer_paso}`;
-  if (t.destino === 'esperando') return `Seguimiento${t.contacto ? ` con ${t.contacto}` : ''}: ${t.titulo} | Paso 1: ${t.primer_paso}`;
-  return `Guardado en Backlog: ${t.titulo} | Paso 1: ${t.primer_paso}`;
+  const enProyecto = t.proyecto ? ` 📁 ${t.proyecto}` : '';
+  if (t.destino === 'hoy') return `Guardado en Musts (lugar ${t.slot}): ${t.titulo}${enProyecto} | Paso 1: ${t.primer_paso}`;
+  if (t.destino === 'esperando') return `Seguimiento${t.contacto ? ` con ${t.contacto}` : ''}: ${t.titulo}${enProyecto} | Paso 1: ${t.primer_paso}`;
+  return `Guardado: ${t.titulo}${enProyecto} | Paso 1: ${t.primer_paso}`;
+}
+
+/** Proyectos activos de la usuaria (para etiquetas y para la IA). */
+export async function activeProjects(ctx: UserCtx): Promise<(ProjRow & { area: 'trabajo' | 'personal' })[]> {
+  const { data } = await db().from('projects').select('id, nombre, area')
+    .eq('user_id', ctx.userId).eq('archivado', false).order('orden');
+  return (data ?? []).map((p) => ({ id: p.id as string, nombre: p.nombre as string, area: (p.area ?? 'personal') as 'trabajo' | 'personal' }));
+}
+
+async function rememberTask(ctx: UserCtx, taskId: string) {
+  await db().from('user_settings').update({ ultima_tarea_id: taskId }).eq('user_id', ctx.userId);
 }
 
 /** Flujo 1: nota propia → IA → tarea → texto de confirmación (sin 🤖; sendBot lo agrega). */
-export async function handleNote(ctx: UserCtx, nota: string, messageId: string, origen: Origen = 'whatsapp_nota'): Promise<string> {
-  const { data: projs } = await db().from('projects').select('nombre')
-    .eq('user_id', ctx.userId).eq('archivado', false).order('orden');
-  const projects = (projs ?? []).map((p) => p.nombre as string);
+export async function handleNote(
+  ctx: UserCtx, notaOriginal: string, messageId: string, origen: Origen = 'whatsapp_nota', projectId: string | null = null,
+): Promise<string> {
+  const projects = await activeProjects(ctx);
+
+  // "#crex pagar comisión" → proyecto CREX; la etiqueta no llega a la IA
+  const { tags, clean } = extractTags(notaOriginal);
+  const nota = clean || notaOriginal;
+  let forced: ProjRow | null = projectId ? projects.find((p) => p.id === projectId) ?? null : null;
+  let etiquetaDesconocida: string | null = null;
+  if (!forced && tags.length) {
+    forced = matchProject(tags[0], projects);
+    if (!forced) etiquetaDesconocida = tags[0];
+  }
 
   const base = {
     fecha_hoy: ctx.today,
     dia_semana: localWeekday(ctx.settings.timezone),
     zona_horaria: ctx.settings.timezone,
-    proyectos: projects,
+    proyectos: forced ? [] : projects.map((p) => p.nombre),
   };
 
   const c = await classifyNote({ ...base, hoy_ocupados: await todayOccupied(ctx), nota });
-  const saved = await saveClassified(ctx, c, messageId, projects, origen);
+  const saved = await saveClassified(ctx, c, messageId, projects, origen, forced);
+  await rememberTask(ctx, saved.id);
   const lines = [confirmation(saved)];
 
   // Si la nota traía una segunda idea, se guarda también (una sola vez, sin recursión infinita)
   if (c.nota_extra) {
     const extra = await classifyNote({ ...base, hoy_ocupados: await todayOccupied(ctx), nota: c.nota_extra });
-    const saved2 = await saveClassified(ctx, { ...extra, nota_extra: null }, messageId, projects, origen);
+    const saved2 = await saveClassified(ctx, { ...extra, nota_extra: null }, messageId, projects, origen, forced);
     lines.push(`+ También: ${confirmation(saved2)}`);
+  }
+
+  if (etiquetaDesconocida) {
+    lines.push(`No tengo un proyecto #${etiquetaDesconocida}. Créalo en la app o escribe "mover a #otro".`);
+  } else if (saved.proyecto && !saved.porEtiqueta && origen === 'whatsapp_nota') {
+    lines.push('Si no va ahí: "mover a #otro".');
+  } else if (!saved.proyecto && projects.length && origen === 'whatsapp_nota') {
+    lines.push('Para ponerla en un proyecto: "mover a #nombre".');
   }
   return lines.join('\n');
 }

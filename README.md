@@ -78,6 +78,14 @@ Reenvía a tu chat propio un mensaje (ej. un cliente que busca local) y escribe 
 - **Fotos:** una foto de letrero que la IA reconoce como parte de un proyecto activo se suma como opción del proyecto.
 - **Código:** `lib/bot/project.ts`, `app/api/proyectos/route.ts`, `components/projects/`, migración `0007_proyectos.sql`.
 
+### Página principal: Musts, Brain Drop, matriz y proyectos
+- **Musts de hoy:** máximo 3 pendientes (las hechas liberan su lugar).
+- **Brain Drop:** escribe todo, una idea por línea (o mándalo por WhatsApp: 3+ líneas = Brain Drop). La IA lo acomoda en la matriz urgente/importante (prompt `brain_drop`).
+- **Matriz:** Urgente e importante · Importante · Urgente, poco importante · Ni urgente ni importante. "↑ Must" sube una tarea; la etiqueta de proyecto se cambia con un toque.
+- **Proyectos:** Trabajo · CREX y Personal, por importancia (Alta/Media/Baja con un toque), último movimiento, avance y un solo siguiente paso. Dentro, una tabla: tarea · estado · matriz · fecha.
+- **WhatsApp:** `#crex pagar comisión` guarda en ese proyecto; `mover a #casa` mueve la última tarea. El resumen de la mañana avisa si un proyecto de importancia alta lleva 7+ días quieto.
+- **Código:** `lib/matrix.ts`, `lib/bot/brain-drop.ts`, `components/dashboard/{brain-drop,matrix,projects-panel}.tsx`, migración `0008_matriz_y_proyectos.sql`.
+
 ## Etapa 2: backend
 
 ## Estructura
@@ -97,6 +105,7 @@ supabase/migrations/0004_hechas_liberan_lugar.sql   Las hechas liberan su lugar:
 supabase/migrations/0005_historial.sql   Revisión del historial: anti-duplicados y registro
 supabase/migrations/0006_contactar.sql   Plantillas de preguntas y primeros mensajes a contactos nuevos
 supabase/migrations/0007_proyectos.sql   Proyectos desde un mensaje: ficha, opciones y última nota
+supabase/migrations/0008_matriz_y_proyectos.sql   Matriz urgente/importante, Trabajo/Personal, importancia y último movimiento
 tests/             90 pruebas (vitest)
 app/api/capture/route.ts             Captura rápida desde el dashboard
 app/api/whatsapp/qr/route.ts         QR para Ajustes

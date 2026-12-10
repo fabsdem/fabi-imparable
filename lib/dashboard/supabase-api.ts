@@ -2,6 +2,7 @@
 import { supabaseBrowser } from '@/lib/supabase/browser';
 import { localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
+import { urgenciaDe } from '@/lib/matrix';
 import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project, type ProjectOption, type Template } from './types';
 
 const sb = () => supabaseBrowser();
@@ -33,17 +34,23 @@ export function supabaseApi(): DashboardApi {
       const settings = check(await sb().from('user_settings').select('*').single()).data as UserSettings;
       const today = localDate(settings.timezone);
 
-      const [projects, tasks, done, inbox] = await Promise.all([
+      const [projects, tasks, done, inbox, hechas] = await Promise.all([
         sb().from('projects').select('*').order('orden').order('nombre'),
         sb().from('tasks').select('*').in('estado', ['hoy', 'esperando', 'backlog']).order('created_at', { ascending: false }),
         sb().from('tasks').select('*').eq('estado', 'hecha').eq('hoy_fecha', today),
         sb().from('incoming_messages').select('*').eq('estado', 'pendiente').order('prioridad').order('recibido_at', { ascending: false }),
+        sb().from('tasks').select('project_id').eq('estado', 'hecha').not('project_id', 'is', null).limit(5000),
       ]);
+      const hechasPorProyecto: Record<string, number> = {};
+      for (const t of (check(hechas).data ?? []) as { project_id: string }[]) {
+        hechasPorProyecto[t.project_id] = (hechasPorProyecto[t.project_id] ?? 0) + 1;
+      }
       return {
         settings,
         projects: check(projects).data as Project[],
         tasks: [...(check(tasks).data as DashTask[]), ...(check(done).data as DashTask[])],
         inbox: check(inbox).data as InboxItem[],
+        hechasPorProyecto,
       };
     },
 
@@ -54,6 +61,7 @@ export function supabaseApi(): DashboardApi {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'incoming_messages' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'project_opciones' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, onChange)
         .subscribe();
       return () => { sb().removeChannel(channel); };
     },
@@ -102,9 +110,20 @@ export function supabaseApi(): DashboardApi {
       await backend('/api/replies/approve', { method: 'POST', body: JSON.stringify(action) });
     },
 
-    async capture(text, image) {
-      const r = await backend<{ confirmacion: string }>('/api/capture', { method: 'POST', body: JSON.stringify({ text, image }) });
+    async capture(text, image, opts) {
+      const r = await backend<{ confirmacion: string }>('/api/capture', {
+        method: 'POST', body: JSON.stringify({ text, image, projectId: opts?.projectId ?? null, brainDrop: opts?.brainDrop }),
+      });
       return r.confirmacion;
+    },
+
+    async updateTask(id, patch) {
+      const row: Record<string, unknown> = { ...patch };
+      // La urgencia sigue al cuadrante (el resumen de la mañana y Musts usan la urgencia)
+      if (patch.cuadrante) row.urgencia = urgenciaDe(patch.cuadrante, patch.cuadrante === 'in' ? 'media' : 'baja');
+      if (patch.estado === 'backlog') Object.assign(row, { hoy_fecha: null, hoy_slot: null });
+      if (patch.estado === 'esperando') Object.assign(row, { hoy_fecha: null, hoy_slot: null, esperando_desde: new Date().toISOString() });
+      check(await sb().from('tasks').update(row).eq('id', id));
     },
 
     async updateSettings(patch) {
@@ -112,8 +131,8 @@ export function supabaseApi(): DashboardApi {
       check(await sb().from('user_settings').update(patch).eq('user_id', auth.user!.id));
     },
 
-    async createProject(nombre, color) {
-      check(await sb().from('projects').insert({ nombre, color }));
+    async createProject(nombre, color, area) {
+      check(await sb().from('projects').insert({ nombre, color, area: area ?? 'personal' }));
     },
 
     async updateProject(id, patch) {
@@ -142,12 +161,16 @@ export function supabaseApi(): DashboardApi {
     },
 
     async loadProject(id) {
-      const [p, o, t] = await Promise.all([
+      const [p, o, t, h] = await Promise.all([
         sb().from('projects').select('*').eq('id', id).single(),
         sb().from('project_opciones').select('*').eq('project_id', id).order('numero'),
         sb().from('tasks').select('*').eq('project_id', id).in('estado', ['hoy', 'backlog', 'esperando']).order('created_at'),
+        sb().from('tasks').select('*').eq('project_id', id).eq('estado', 'hecha').order('completada_at', { ascending: false }).limit(20),
       ]);
-      return { project: check(p).data as Project, opciones: check(o).data as ProjectOption[], tasks: check(t).data as DashTask[] };
+      return {
+        project: check(p).data as Project, opciones: check(o).data as ProjectOption[],
+        tasks: [...(check(t).data as DashTask[]), ...(check(h).data as DashTask[])],
+      };
     },
 
     async searchProject(id) {

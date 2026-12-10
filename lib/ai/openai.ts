@@ -23,6 +23,8 @@ export const ClasificacionSchema = z.object({
   contacto: z.string().nullable(),
   recordatorio_borrador: z.string().nullable(),
   nota_extra: z.string().nullable(),
+  /** Migración 0008: para la matriz urgente/importante (si falta, se deduce de la urgencia) */
+  importante: z.boolean().optional(),
 });
 export type Clasificacion = z.infer<typeof ClasificacionSchema>;
 
@@ -95,6 +97,7 @@ export const ProyectoSchema = z.object({
   consulta_busqueda: z.string(),
   ubicacion: z.object({ ciudad: z.string().nullable(), region: z.string().nullable(), pais: z.string().nullable() }).nullable(),
   siguiente_paso: z.object({ titulo: z.string().min(1), primer_paso: z.string().min(1), urgencia: z.enum(['baja', 'media', 'alta']) }),
+  area: z.enum(['trabajo', 'personal']).optional(),
 });
 export type Proyecto = z.infer<typeof ProyectoSchema>;
 
@@ -110,10 +113,23 @@ export const BusquedaSchema = z.object({
 });
 export type Busqueda = z.infer<typeof BusquedaSchema>;
 
+export const CuadranteSchema = z.enum(['ui', 'in', 'un', 'nn']);
+export const BrainDropSchema = z.object({
+  items: z.array(z.object({
+    titulo: z.string().min(1).max(200),
+    primer_paso: z.string().min(1).max(200),
+    cuadrante: CuadranteSchema,
+    proyecto: z.string().nullable(),
+    fecha_limite: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    es_micro: z.boolean(),
+  })),
+});
+export type BrainDrop = z.infer<typeof BrainDropSchema>;
+
 // ---------- Llamada genérica con Structured Outputs ----------
 
 type PromptKey = 'clasificacion_notas' | 'borradores_multilingues' | 'resumen_matutino' | 'seguimiento_saliente'
-  | 'revision_historial' | 'contacto_nuevo' | 'proyecto_desde_mensaje';
+  | 'revision_historial' | 'contacto_nuevo' | 'proyecto_desde_mensaje' | 'brain_drop';
 
 /** Foto para los prompts con visión (gpt-4o-mini acepta imágenes). */
 export interface ImageInput { data: Buffer; mimeType: string }
@@ -224,9 +240,21 @@ export interface ProyectoInput {
   zona_horaria: string;
   plantillas: string[];
   proyectos: string[];
+  areas: string;
 }
 export const projectFromMessage = (input: ProyectoInput) =>
   structured('proyecto_desde_mensaje', input, ProyectoSchema);
+
+export interface BrainDropInput {
+  texto: string;
+  fecha_hoy: string;
+  dia_semana: string;
+  zona_horaria: string;
+  proyectos: { nombre: string; area: 'trabajo' | 'personal' }[];
+  proyecto_elegido: string | null;
+}
+export const organizeBrainDrop = (input: BrainDropInput) =>
+  structured('brain_drop', input, BrainDropSchema);
 
 export interface BusquedaInput {
   resumen: string;
