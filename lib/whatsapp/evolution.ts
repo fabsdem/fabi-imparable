@@ -125,5 +125,16 @@ export function evolutionClient(instance: string): WhatsAppClient {
       if (body?.base64) return { qrBase64: String(body.base64) };
       return { connected: true };
     },
+
+    async getStatus() {
+      try {
+        const body = await call(`/instance/connectionState/${encodeURIComponent(instance)}`, { method: 'GET' });
+        const state = String(body?.instance?.state ?? body?.state ?? '');
+        return { estado: state === 'open' ? 'conectado' : state === 'connecting' ? 'esperando_qr' : 'desconectado' } as const;
+      } catch (err) {
+        if (err instanceof WhatsAppError && err.status === 404) return { estado: 'desconectado', noExiste: true } as const;
+        throw err;
+      }
+    },
   };
 }

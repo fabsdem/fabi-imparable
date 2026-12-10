@@ -105,6 +105,7 @@ export function demoApi(): DashboardApi {
     async createProject(nombre, color) { data.projects.push({ id: `p${Date.now()}`, nombre, color, archivado: false, orden: data.projects.length }); emit(); },
     async updateProject(id, p) { Object.assign(data.projects.find((x) => x.id === id)!, p); emit(); },
     async getQr() { await wait(); return { connected: true as const }; },
+    async syncWhatsApp() { return { estado: data.settings.wa_estado, motivo: null }; },
     async scanHistory() {
       await wait(1500);
       data.tasks.push(task({ titulo: 'Responder a Carolina sobre el viaje', primer_paso: 'Abrir el chat de Carolina y leer su último mensaje', urgencia: 'baja', origen: 'historial', contacto_nombre: 'Carolina' }));

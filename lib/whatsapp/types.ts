@@ -58,6 +58,15 @@ export interface WhatsAppClient {
   getChatMessages(chatId: string, since: Date, limit: number): Promise<WaHistoryMessage[]>;
   /** Para la pantalla de Ajustes (Etapa 3) */
   getQr(): Promise<{ qrBase64: string } | { connected: true }>;
+  /** Pregunta al puente el estado real de la sesión (no depende del webhook) */
+  getStatus(): Promise<WaStatus>;
+}
+
+export interface WaStatus {
+  estado: 'desconectado' | 'esperando_qr' | 'conectado';
+  /** La sesión o instancia no existe en el puente (nombre distinto en Ajustes) */
+  noExiste?: boolean;
+  ownerJid?: string;
 }
 
 export class WhatsAppError extends Error {

@@ -123,6 +123,10 @@ export function supabaseApi(): DashboardApi {
       return backend<{ qrBase64: string } | { connected: true }>('/api/whatsapp/qr');
     },
 
+    async syncWhatsApp() {
+      return backend<{ estado: UserSettings['wa_estado']; motivo: string | null }>('/api/whatsapp/status');
+    },
+
     async scanHistory() {
       return backend<{ chatsRevisados: number; pendientesCreados: number }>('/api/historial', { method: 'POST' });
     },

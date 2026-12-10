@@ -72,6 +72,8 @@ export interface DashboardApi {
   createProject(nombre: string, color: string): Promise<void>;
   updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado'>>): Promise<void>;
   getQr(): Promise<{ qrBase64: string } | { connected: true }>;
+  /** Consulta el estado real de WhatsApp en el puente y lo guarda */
+  syncWhatsApp(): Promise<{ estado: UserSettings['wa_estado']; motivo: string | null }>;
   /** Revisa el historial de WhatsApp (últimos 30 días) y crea pendientes no urgentes */
   scanHistory(): Promise<{ chatsRevisados: number; pendientesCreados: number }>;
   lastHistoryScan(): Promise<HistoryScan | null>;
