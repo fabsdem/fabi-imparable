@@ -46,6 +46,7 @@ export function parseWahaWebhook(body: Any): WaEvent | null {
   const chatId: string = String(fromMe ? p.to : p.from);
   const mime: string = p.media?.mimetype ?? '';
   const isAudio = !!p.hasMedia && (mime.startsWith('audio/') || p._data?.type === 'ptt');
+  const isImage = !!p.hasMedia && mime.startsWith('image/');
   const text: string | undefined = typeof p.body === 'string' && p.body.trim() ? p.body.trim() : undefined;
   const kind: WaMessageEvent['kind'] = isAudio ? 'audio' : text ? 'text' : 'other';
 
@@ -64,6 +65,7 @@ export function parseWahaWebhook(body: Any): WaEvent | null {
     kind,
     text: isAudio ? undefined : text,
     audio: isAudio ? { mimeType: mime || 'audio/ogg', url: p.media?.url ?? undefined } : undefined,
+    image: isImage ? { mimeType: mime, url: p.media?.url ?? undefined } : undefined,
     ownerJid,
     timestamp: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : new Date(),
   };
@@ -106,6 +108,12 @@ export function wahaClient(session: string): WhatsAppClient {
   const base = env.wahaUrl;
   const headers = { 'Content-Type': 'application/json', 'X-Api-Key': env.wahaKey };
 
+  async function media(url: string): Promise<Buffer> {
+    const res = await fetch(url, { headers: { 'X-Api-Key': env.wahaKey }, cache: 'no-store' });
+    if (!res.ok) throw new WhatsAppError(`WAHA media respondió ${res.status}`, res.status);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
   return {
     async sendText(chatId, text) {
       const res = await fetch(`${base}/api/sendText`, {
@@ -121,9 +129,20 @@ export function wahaClient(session: string): WhatsAppClient {
 
     async downloadAudio(ev) {
       if (!ev.audio?.url) throw new WhatsAppError('WAHA no descargó el audio (media.url vacío). Revisa la config de medios.');
-      const res = await fetch(ev.audio.url, { headers: { 'X-Api-Key': env.wahaKey }, cache: 'no-store' });
-      if (!res.ok) throw new WhatsAppError(`WAHA media respondió ${res.status}`, res.status);
-      return { data: Buffer.from(await res.arrayBuffer()), mimeType: ev.audio.mimeType };
+      return { data: await media(ev.audio.url), mimeType: ev.audio.mimeType };
+    },
+
+    async downloadImage(ev) {
+      if (!ev.image?.url) throw new WhatsAppError('WAHA no descargó la foto (media.url vacío). Revisa la config de medios.');
+      return { data: await media(ev.image.url), mimeType: ev.image.mimeType };
+    },
+
+    async checkNumber(phoneDigits) {
+      const qs = new URLSearchParams({ phone: phoneDigits, session });
+      const res = await fetch(`${base}/api/contacts/check-exists?${qs}`, { headers, cache: 'no-store' });
+      const body: Any = await res.json().catch(() => null);
+      if (!res.ok) throw new WhatsAppError(`WAHA check-exists respondió ${res.status}`, res.status, body);
+      return { exists: !!body?.numberExists, chatId: body?.chatId ?? null };
     },
 
     async listRecentChats(limit) {

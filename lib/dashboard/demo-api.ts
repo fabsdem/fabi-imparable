@@ -2,7 +2,7 @@
 /** Datos de ejemplo en memoria para ver el diseño sin Supabase (NEXT_PUBLIC_DEMO=1). */
 import { addDays, localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
-import type { DashboardApi, DashboardData, DashTask, InboxItem, Project } from './types';
+import type { DashboardApi, DashboardData, DashTask, InboxItem, Project, Template } from './types';
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const today = localDate(tz);
@@ -62,6 +62,18 @@ const inbox: InboxItem[] = [
     borrador: '¡Sí, mamá! El domingo llego a almorzar. ¿Llevo algo?', texto_final: null, estado: 'pendiente', prioridad: 'normal',
     codigo_wa: null, motivo_ia: 'Invitación que espera confirmación', idioma: 'es', recibido_at: ago(0, 5), error_detalle: null, sugerencia_tarea: null,
   },
+  {
+    id: 'i3', user_id: 'demo', provider: 'waha', wa_message_id: 'contacto-W3', chat_jid: '529981234567@c.us', sender_jid: '529981234567@c.us',
+    sender_nombre: 'Inmobiliaria Sol · +52 998 123 4567', texto_original: null, transcripcion: null, tipo_buzon: 'contacto_nuevo',
+    borrador: 'Hola, soy Fabi. Vi su anuncio del local en renta en Av. Kabah y me interesa.\n• ¿Sigue disponible?\n• ¿Qué uso de suelo tiene?\n• ¿Me confirmas el precio de la renta?\n• ¿Comparten comisión?\n¡Gracias!',
+    texto_final: null, estado: 'pendiente', prioridad: 'normal', codigo_wa: 'B', motivo_ia: 'Local en renta en Av. Kabah, letrero de Inmobiliaria Sol',
+    idioma: 'es', recibido_at: ago(0, 0.2), error_detalle: null, plantilla_preguntas: ['¿Sigue disponible?', '¿Qué uso de suelo tiene?', '¿Me confirmas el precio de la renta?', '¿Comparten comisión?'],
+    sugerencia_tarea: { tipo: 'seguimiento', titulo: 'Esperar respuesta del local de Av. Kabah', primer_paso: 'Abrir el chat y ver si ya respondió' },
+  },
+];
+
+let plantillas: Template[] = [
+  { id: 'pl1', nombre: 'Local', preguntas: ['¿Sigue disponible?', '¿Qué uso de suelo tiene?', '¿Me confirmas el precio de la renta?', '¿Comparten comisión?'] },
 ];
 
 const data: DashboardData = { settings, projects, tasks, inbox };
@@ -95,8 +107,19 @@ export function demoApi(): DashboardApi {
       }
       data.inbox = data.inbox.filter((m) => m.id !== a.incomingId); emit();
     },
-    async capture(text) {
+    async listTemplates() { return plantillas.map((p) => ({ ...p })); },
+    async saveTemplate(t) {
+      if (t.id) plantillas = plantillas.map((p) => (p.id === t.id ? { ...p, ...t, id: p.id } : p));
+      else plantillas.push({ id: `pl${Date.now()}`, nombre: t.nombre, preguntas: t.preguntas });
+    },
+    async deleteTemplate(id) { plantillas = plantillas.filter((p) => p.id !== id); },
+    async capture(text, image) {
       await wait(600);
+      if (image) {
+        data.inbox.unshift({ ...data.inbox.find((m) => m.id === 'i3')!, id: `i${Date.now()}`, codigo_wa: null, recibido_at: new Date().toISOString() });
+        emit();
+        return 'Listo: preparé el mensaje para Inmobiliaria Sol con tus preguntas de *Local*. Está en tu Buzón y no se envía hasta que lo apruebes.';
+      }
       data.tasks.unshift(task({ titulo: text.slice(0, 60), primer_paso: 'Abrir lo necesario y empezar por lo más fácil' }));
       emit();
       return `Guardado en Backlog: ${text.slice(0, 60)} | Paso 1: Abrir lo necesario y empezar por lo más fácil`;

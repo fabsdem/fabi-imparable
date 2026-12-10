@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { ArrowRightLeft, Check, Inbox, Loader2, MessageCircle, Mic, Pencil, X } from 'lucide-react';
+import { ArrowRightLeft, Check, Inbox, Loader2, MessageCircle, Mic, Pencil, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,8 @@ function InboxCard({ item }: { item: InboxItem }) {
   const [text, setText] = useState(item.borrador ?? '');
   const [busy, setBusy] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const original = item.texto_original ?? item.transcripcion ?? '';
+  const nuevo = item.tipo_buzon === 'contacto_nuevo';
+  const original = nuevo ? item.motivo_ia ?? '' : item.texto_original ?? item.transcripcion ?? '';
   const huecos = PLACEHOLDER.test(editing ? text : item.borrador ?? '');
   const quien = item.sender_nombre ?? 'Contacto';
 
@@ -44,6 +45,7 @@ function InboxCard({ item }: { item: InboxItem }) {
     <article className={cn('flex w-full flex-col gap-3 rounded-xl border bg-card p-4 transition-all duration-300 md:w-[22rem] md:shrink-0', leaving && 'scale-95 opacity-0')}>
       <header className="flex items-center gap-2">
         {item.prioridad === 'alta' && <span className="size-2 rounded-full bg-warning" aria-label="Prioridad alta" />}
+        {nuevo && <UserPlus className="size-4 shrink-0 text-primary" aria-label="Contacto nuevo" />}
         <span className="font-medium">{quien}</span>
         <span className="text-xs text-muted-foreground">{hace(item.recibido_at)}</span>
         {item.codigo_wa && (
@@ -53,21 +55,22 @@ function InboxCard({ item }: { item: InboxItem }) {
         )}
       </header>
 
-      <blockquote className="line-clamp-4 border-l-2 pl-3 text-sm text-muted-foreground">
+      {nuevo && <p className="-mt-1 text-xs text-muted-foreground">Primer mensaje · no se envía hasta que lo apruebes</p>}
+      {original && <blockquote className="line-clamp-4 border-l-2 pl-3 text-sm text-muted-foreground">
         {item.transcripcion && !item.texto_original && <Mic className="mr-1 inline size-3.5" />}
         {original}
-      </blockquote>
+      </blockquote>}
 
       {editing ? (
-        <Textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={3} aria-label="Respuesta" />
+        <Textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={nuevo ? 7 : 3} aria-label="Respuesta" />
       ) : (
-        <p className="rounded-lg bg-secondary px-3 py-2 text-[15px] leading-snug">
+        <p className="whitespace-pre-line rounded-lg bg-secondary px-3 py-2 text-[15px] leading-snug">
           {(item.borrador ?? '').split(/(\[[^\]]{1,30}\])/).map((part, i) =>
             PLACEHOLDER.test(part) ? <mark key={i} className="rounded bg-warning/20 px-0.5 text-warning">{part}</mark> : part,
           )}
         </p>
       )}
-      {item.motivo_ia && !editing && <p className="text-xs text-muted-foreground">{item.motivo_ia}</p>}
+      {item.motivo_ia && !editing && !nuevo && <p className="text-xs text-muted-foreground">{item.motivo_ia}</p>}
       {huecos && <p className="text-xs text-warning">Completa lo que está entre corchetes antes de enviar.</p>}
       {item.error_detalle && <p className="text-xs text-destructive">El último envío falló. Puedes intentar otra vez.</p>}
 

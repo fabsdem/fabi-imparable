@@ -38,3 +38,11 @@ export async function sendAsUser(ctx: UserCtx, chatId: string, text: string): Pr
 export async function downloadAudio(ctx: UserCtx, ev: Parameters<ReturnType<typeof whatsappClient>['downloadAudio']>[0]) {
   return client(ctx).downloadAudio(ev);
 }
+
+export async function downloadImage(ctx: UserCtx, ev: Parameters<ReturnType<typeof whatsappClient>['downloadImage']>[0]) {
+  return client(ctx).downloadImage(ev);
+}
+
+export async function checkNumber(ctx: UserCtx, phoneDigits: string) {
+  return client(ctx).checkNumber(phoneDigits);
+}

@@ -56,6 +56,17 @@ En **Ajustes → Historial**, el botón "Revisar mis últimos 30 días" lee tus 
 - Requiere que la sesión de WAHA tenga el **store de NOWEB** activado desde que se creó (DEPLOY.md, paso 3A.6). Con Evolution todavía no está disponible.
 - Código: `lib/bot/history.ts` (lógica y límites), `lib/bot/history-run.ts`, `app/api/historial/route.ts`, migración `0005_historial.sql`, y el 5º prompt `revision_historial`.
 
+## Contactar a un número (desde una foto o un texto)
+
+Manda a tu chat propio la foto de un letrero con el pie de foto "contáctalo para el local", o escribe "escríbele al 998 123 4567 para el local". También funciona desde la captura rápida del dashboard con el botón de la cámara.
+
+1. `gpt-4o-mini` con visión lee el número y el contexto ("Local en renta en Av. Kabah") y elige la plantilla que encaja (prompt `contacto_nuevo`).
+2. El número se normaliza con tu código de país (de tu propio número, o 52 si tu zona horaria es de México) y se verifica en WAHA (`/api/contacts/check-exists`).
+3. Si tiene WhatsApp, el primer mensaje queda en el **Buzón** con el ícono de contacto nuevo, y llega a tu chat propio con su letra (`ok B`). **Nunca se envía sin tu OK.** Al enviarlo se crea "Esperando respuesta" con las preguntas en las notas.
+4. Si no tiene WhatsApp, se crea la tarea "Llamar a …" con las preguntas anotadas.
+
+Las plantillas (ej. **Local**: disponibilidad, uso de suelo, renta, comisión) se editan en **Ajustes → Contactar**. Una foto sin pie de foto se sigue ignorando. Código: `lib/bot/contact.ts`, migración `0006_contactar.sql`.
+
 ## Etapa 2: backend
 
 ## Estructura
@@ -73,7 +84,8 @@ supabase/migrations/0002_etapa2.sql   Columnas de la Etapa 2
 supabase/migrations/0003_etapa3.sql   Letras del Buzón por WhatsApp e interruptores de Ajustes
 supabase/migrations/0004_hechas_liberan_lugar.sql   Las hechas liberan su lugar: máx. 3 pendientes a la vez
 supabase/migrations/0005_historial.sql   Revisión del historial: anti-duplicados y registro
-tests/             74 pruebas (vitest)
+supabase/migrations/0006_contactar.sql   Plantillas de preguntas y primeros mensajes a contactos nuevos
+tests/             84 pruebas (vitest)
 app/api/capture/route.ts             Captura rápida desde el dashboard
 app/api/whatsapp/qr/route.ts         QR para Ajustes
 ```

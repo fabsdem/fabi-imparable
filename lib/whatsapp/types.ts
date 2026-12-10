@@ -18,6 +18,8 @@ export interface WaMessageEvent {
   kind: 'text' | 'audio' | 'other';
   text?: string;
   audio?: { mimeType: string; base64?: string; url?: string };
+  /** Foto adjunta (el texto, si lo hay, es su pie de foto) */
+  image?: { mimeType: string; base64?: string; url?: string };
   /** JID de la cuenta conectada, si el proveedor lo informa */
   ownerJid?: string;
   timestamp: Date;
@@ -58,6 +60,10 @@ export interface WhatsAppClient {
   getChatMessages(chatId: string, since: Date, limit: number): Promise<WaHistoryMessage[]>;
   /** Para la pantalla de Ajustes (Etapa 3) */
   getQr(): Promise<{ qrBase64: string } | { connected: true }>;
+  /** Descarga la foto de un mensaje */
+  downloadImage(ev: WaMessageEvent): Promise<{ data: Buffer; mimeType: string }>;
+  /** ¿Ese número tiene WhatsApp? Devuelve el chatId que usa el puente */
+  checkNumber(phoneDigits: string): Promise<{ exists: boolean; chatId: string | null }>;
   /** Pregunta al puente el estado real de la sesión (no depende del webhook) */
   getStatus(): Promise<WaStatus>;
 }

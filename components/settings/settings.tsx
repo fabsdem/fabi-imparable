@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, ArrowLeft, Check, History, Loader2, LogOut, Plus, QrCode, RotateCcw } from 'lucide-react';
+import { Archive, ArrowLeft, Check, History, Loader2, LogOut, Plus, QrCode, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import type { HistoryScan, SettingsPatch } from '@/lib/dashboard/types';
+import type { HistoryScan, SettingsPatch, Template } from '@/lib/dashboard/types';
 import { useDashboard } from '@/lib/dashboard/use-dashboard';
 import { cn } from '@/lib/utils';
 
@@ -124,6 +124,63 @@ function HistoryReview({ disabledReason }: { disabledReason: string | null }) {
           {ultimo.estado === 'error' && `no se pudo terminar: ${ultimo.error}`}
         </p>
       )}
+    </div>
+  );
+}
+
+function TemplateEditor({ t, onSaved }: { t: Template | null; onSaved: () => void }) {
+  const { api } = useDashboard();
+  const [nombre, setNombre] = useState(t?.nombre ?? '');
+  const [preguntas, setPreguntas] = useState((t?.preguntas ?? []).join('\n'));
+  const [busy, setBusy] = useState(false);
+  const cambiado = nombre.trim() !== (t?.nombre ?? '') || preguntas.trim() !== (t?.preguntas ?? []).join('\n');
+
+  async function save() {
+    setBusy(true);
+    try {
+      await api.saveTemplate({ id: t?.id, nombre, preguntas: preguntas.split('\n') });
+      toast.success('Plantilla guardada.');
+      if (!t) { setNombre(''); setPreguntas(''); }
+      onSaved();
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  }
+
+  async function remove() {
+    if (!t) return;
+    setBusy(true);
+    try { await api.deleteTemplate(t.id); onSaved(); } catch (e) { toast.error((e as Error).message); setBusy(false); }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border bg-card p-3">
+      <div className="flex gap-2">
+        <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre, ej. Local" aria-label="Nombre de la plantilla" maxLength={40} />
+        {t && (
+          <Button size="icon" variant="ghost" aria-label={`Borrar ${t.nombre}`} title="Borrar" onClick={remove} disabled={busy}><Trash2 /></Button>
+        )}
+      </div>
+      <Textarea value={preguntas} onChange={(e) => setPreguntas(e.target.value)} rows={4} aria-label="Preguntas, una por línea"
+        placeholder={'Una pregunta por línea, ej.:\n¿Sigue disponible?\n¿Qué uso de suelo tiene?'} />
+      {(cambiado || !t) && (
+        <Button size="sm" variant="secondary" className="self-start" onClick={save} disabled={busy || !nombre.trim() || !preguntas.trim()}>
+          {busy ? <Loader2 className="animate-spin" /> : t ? <Check /> : <Plus />} {t ? 'Guardar plantilla' : 'Agregar plantilla'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Templates() {
+  const { api } = useDashboard();
+  const [list, setList] = useState<Template[] | null>(null);
+  const load = () => api.listTemplates().then(setList).catch(() => setList([]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [api]);
+  if (!list) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  return (
+    <div className="flex flex-col gap-3">
+      {list.map((t) => <TemplateEditor key={`${t.id}-${t.nombre}-${t.preguntas.join('|')}`} t={t} onSaved={load} />)}
+      <TemplateEditor key={`nueva-${list.length}`} t={null} onSaved={load} />
     </div>
   );
 }
@@ -272,6 +329,13 @@ export function SettingsPage() {
           checked={!!form.aprobar_por_whatsapp} onChange={(v) => set('aprobar_por_whatsapp', v)} />
         <ToggleRow id="promesas" label="Detectar promesas y esperas" hint='Si escribes "te lo mando mañana" se crea la tarea; si pides algo, se crea un seguimiento.'
           checked={!!form.detectar_promesas} onChange={(v) => set('detectar_promesas', v)} />
+      </Section>
+
+      <Section
+        title="Contactar"
+        description='Manda a tu chat propio una foto o un número con "contáctalo para el local" y te preparo el primer mensaje con estas preguntas. Cada plantilla se guarda con su propio botón.'
+      >
+        <Templates />
       </Section>
 
       <Section title="Foco" description="Duración preferida del temporizador.">

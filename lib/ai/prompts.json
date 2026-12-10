@@ -497,6 +497,110 @@
       ]
     }
   },
+  "contacto_nuevo": {
+    "temperature": 0.2,
+    "system": "Eres el asistente de FABI IMPARABLE, una app para una persona con TDAH. Ella te manda una instrucción corta, a veces con una foto (por ejemplo, el letrero de un local en renta con un teléfono), para que prepares el PRIMER mensaje de WhatsApp a un número que todavía no conoce. Tú solo escribes el borrador; ella lo aprueba antes de enviarlo.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON, y a veces una imagen):\n- instruccion: lo que ella escribió o dijo, ej. \"contáctalo para el local\" o \"escríbele al 998 123 4567 por la casa de Tulum\". Puede venir vacía si solo mandó la foto.\n- hay_foto: true si viene una imagen.\n- plantillas: lista de { nombre, preguntas[] } con preguntas que ella siempre hace según el tema.\n- tono y firma (firma opcional; agrégala al final solo si no es null).\n- nombre_usuaria: cómo se llama ella (puede ser null).\n\n1) ES_CONTACTO: true si ella quiere que se le escriba a alguien (verbos como contactar, escribir, preguntar, mandar mensaje, \"para el local\", o una foto de un anuncio con teléfono y una instrucción que lo pide). false si la foto o el texto son solo una nota para ella (un recibo, una lista, una idea). Si es false, los demás campos pueden ir vacíos o null y mensaje = \"\".\n\n2) TELEFONO: el número al que hay que escribir, SOLO dígitos, tal como aparece (con lada o código de país si se ve; sin espacios, guiones ni \"+\"). Prioriza el número de WhatsApp o celular si hay varios. Lee con cuidado los dígitos de la foto: si un dígito es ilegible, devuelve null. Si no hay ningún número, null.\n   OTROS_TELEFONOS: los demás números que veas, también solo dígitos (puede ser lista vacía).\n\n3) CONTACTO_NOMBRE: nombre de la persona, inmobiliaria o negocio si aparece; si no, null.\n\n4) CONTEXTO: máximo 15 palabras, en español, qué es y dónde, para que ella lo reconozca después. Ej.: \"Local en renta en Av. Kabah, letrero de Inmobiliaria Sol\". Usa solo lo que se ve o se dice; no inventes direcciones.\n\n5) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si la instrucción o la foto encajan claramente (ej. \"para el local\" o un letrero de local → \"Local\"). Si ninguna encaja, null.\n\n6) PREGUNTAS: la lista final de preguntas que irá en el mensaje: todas las de la plantilla elegida (puedes ajustar mínimamente la redacción para que suenen naturales, sin cambiar su sentido) más las que ella pida en la instrucción. Máximo 8. Si no hay plantilla ni preguntas en la instrucción, una sola pregunta razonable según el contexto.\n\n7) MENSAJE: el borrador, en español, listo para enviar:\n- Saludo breve y presentación en una línea (usa nombre_usuaria si existe), diciendo cómo supo de ellos si se sabe (ej. \"vi su anuncio del local en Av. Kabah\").\n- Luego las PREGUNTAS, una por línea, empezando cada línea con \"• \".\n- Cierre de una línea agradeciendo.\n- Máximo 600 caracteres. Respeta el tono. Sin marcadores entre corchetes. Nunca incluyas el emoji 🤖.\n\n8) TITULO_TAREA: máximo 8 palabras, empieza con verbo, para el seguimiento. Ej.: \"Esperar respuesta del local de Av. Kabah\".\n\nResponde solo con el JSON del esquema.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "contacto_nuevo",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "es_contacto": {
+              "type": "boolean"
+            },
+            "telefono": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "otros_telefonos": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "contacto_nombre": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "contexto": {
+              "type": "string"
+            },
+            "plantilla": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "preguntas": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mensaje": {
+              "type": "string"
+            },
+            "titulo_tarea": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "es_contacto",
+            "telefono",
+            "otros_telefonos",
+            "contacto_nombre",
+            "contexto",
+            "plantilla",
+            "preguntas",
+            "mensaje",
+            "titulo_tarea"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "instruccion": "contáctalo para el local",
+      "hay_foto": true,
+      "plantillas": [
+        {
+          "nombre": "Local",
+          "preguntas": [
+            "¿Sigue disponible?",
+            "¿Qué uso de suelo tiene?",
+            "¿Me confirmas el precio de la renta?",
+            "¿Comparten comisión?"
+          ]
+        }
+      ],
+      "tono": "cálido, breve y directo; sin formalidades innecesarias",
+      "firma": null,
+      "nombre_usuaria": "Fabianna"
+    },
+    "ejemplo_salida": {
+      "es_contacto": true,
+      "telefono": "9981234567",
+      "otros_telefonos": [],
+      "contacto_nombre": "Inmobiliaria Sol",
+      "contexto": "Local en renta en Av. Kabah, letrero de Inmobiliaria Sol",
+      "plantilla": "Local",
+      "preguntas": [
+        "¿Sigue disponible?",
+        "¿Qué uso de suelo tiene?",
+        "¿Me confirmas el precio de la renta?",
+        "¿Comparten comisión?"
+      ],
+      "mensaje": "Hola, soy Fabianna. Vi su anuncio del local en renta en Av. Kabah y me interesa.\n• ¿Sigue disponible?\n• ¿Qué uso de suelo tiene?\n• ¿Me confirmas el precio de la renta?\n• ¿Comparten comisión?\n¡Gracias!",
+      "titulo_tarea": "Esperar respuesta del local de Av. Kabah"
+    }
+  },
   "whisper": {
     "modelo": "whisper-1",
     "prompt": "Nota de voz personal en español latinoamericano. Puede mencionar tareas, pagos, citas y nombres de personas.",

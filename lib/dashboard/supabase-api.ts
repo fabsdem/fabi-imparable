@@ -2,7 +2,7 @@
 import { supabaseBrowser } from '@/lib/supabase/browser';
 import { localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
-import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project } from './types';
+import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project, type Template } from './types';
 
 const sb = () => supabaseBrowser();
 
@@ -101,8 +101,8 @@ export function supabaseApi(): DashboardApi {
       await backend('/api/replies/approve', { method: 'POST', body: JSON.stringify(action) });
     },
 
-    async capture(text) {
-      const r = await backend<{ confirmacion: string }>('/api/capture', { method: 'POST', body: JSON.stringify({ text }) });
+    async capture(text, image) {
+      const r = await backend<{ confirmacion: string }>('/api/capture', { method: 'POST', body: JSON.stringify({ text, image }) });
       return r.confirmacion;
     },
 
@@ -134,6 +134,23 @@ export function supabaseApi(): DashboardApi {
     async lastHistoryScan() {
       const r = await backend<{ ultimo: HistoryScan | null }>('/api/historial');
       return r.ultimo;
+    },
+
+    async listTemplates() {
+      const r = check(await sb().from('plantillas_contacto').select('id, nombre, preguntas').order('nombre'));
+      return (r.data ?? []) as Template[];
+    },
+
+    async saveTemplate(t) {
+      const row = { nombre: t.nombre.trim(), preguntas: t.preguntas.map((p) => p.trim()).filter(Boolean).slice(0, 10) };
+      const { error } = t.id
+        ? await sb().from('plantillas_contacto').update(row).eq('id', t.id)
+        : await sb().from('plantillas_contacto').insert(row);
+      if (error) throw new ApiError(error.code === '23505' ? 'Ya tienes una plantilla con ese nombre.' : error.message);
+    },
+
+    async deleteTemplate(id) {
+      check(await sb().from('plantillas_contacto').delete().eq('id', id));
     },
 
     async signOut() {

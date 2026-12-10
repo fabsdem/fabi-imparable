@@ -54,6 +54,7 @@ export function parseEvolutionWebhook(body: Any): WaEvent | null {
     undefined;
 
   const audio = msg.audioMessage;
+  const image = msg.imageMessage;
   const kind: WaMessageEvent['kind'] = audio ? 'audio' : text ? 'text' : 'other';
 
   const ts = Number(data.messageTimestamp);
@@ -73,6 +74,7 @@ export function parseEvolutionWebhook(body: Any): WaEvent | null {
     audio: audio
       ? { mimeType: audio.mimetype ?? 'audio/ogg', base64: msg.base64 ?? data.base64 ?? undefined }
       : undefined,
+    image: image ? { mimeType: image.mimetype ?? 'image/jpeg', base64: msg.base64 ?? data.base64 ?? undefined } : undefined,
     ownerJid,
     timestamp: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : new Date(),
   };
@@ -86,6 +88,15 @@ export function evolutionClient(instance: string): WhatsAppClient {
     const res = await fetch(`${base}${path}`, { ...init, headers, cache: 'no-store' });
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new WhatsAppError(`Evolution ${path} respondió ${res.status}`, res.status, body);
+    return body;
+  }
+
+  async function mediaBase64(messageId: string): Promise<{ base64: string; mimetype?: string }> {
+    const body = await call(`/chat/getBase64FromMediaMessage/${encodeURIComponent(instance)}`, {
+      method: 'POST',
+      body: JSON.stringify({ message: { key: { id: messageId } }, convertToMp4: false }),
+    });
+    if (!body?.base64) throw new WhatsAppError('Evolution no devolvió el archivo en base64', 200, body);
     return body;
   }
 
@@ -104,12 +115,24 @@ export function evolutionClient(instance: string): WhatsAppClient {
       if (ev.audio?.base64) {
         return { data: Buffer.from(ev.audio.base64, 'base64'), mimeType: ev.audio.mimeType };
       }
-      const body = await call(`/chat/getBase64FromMediaMessage/${encodeURIComponent(instance)}`, {
-        method: 'POST',
-        body: JSON.stringify({ message: { key: { id: ev.messageId } }, convertToMp4: false }),
-      });
-      if (!body?.base64) throw new WhatsAppError('Evolution no devolvió el audio en base64', 200, body);
+      const body = await mediaBase64(ev.messageId);
       return { data: Buffer.from(body.base64, 'base64'), mimeType: body.mimetype ?? ev.audio?.mimeType ?? 'audio/ogg' };
+    },
+
+    async downloadImage(ev) {
+      if (ev.image?.base64) {
+        return { data: Buffer.from(ev.image.base64, 'base64'), mimeType: ev.image.mimeType };
+      }
+      const body = await mediaBase64(ev.messageId);
+      return { data: Buffer.from(body.base64, 'base64'), mimeType: body.mimetype ?? ev.image?.mimeType ?? 'image/jpeg' };
+    },
+
+    async checkNumber(phoneDigits) {
+      const body = await call(`/chat/whatsappNumbers/${encodeURIComponent(instance)}`, {
+        method: 'POST', body: JSON.stringify({ numbers: [phoneDigits] }),
+      });
+      const r = Array.isArray(body) ? body[0] : null;
+      return { exists: !!r?.exists, chatId: r?.jid ?? null };
     },
 
     async listRecentChats() {

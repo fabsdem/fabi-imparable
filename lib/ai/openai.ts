@@ -72,11 +72,28 @@ export const HistorialSchema = z.object({
 });
 export type Historial = z.infer<typeof HistorialSchema>;
 
+export const ContactoSchema = z.object({
+  es_contacto: z.boolean(),
+  telefono: z.string().nullable(),
+  otros_telefonos: z.array(z.string()),
+  contacto_nombre: z.string().nullable(),
+  contexto: z.string(),
+  plantilla: z.string().nullable(),
+  preguntas: z.array(z.string()),
+  mensaje: z.string(),
+  titulo_tarea: z.string(),
+});
+export type Contacto = z.infer<typeof ContactoSchema>;
+
 // ---------- Llamada genérica con Structured Outputs ----------
 
-type PromptKey = 'clasificacion_notas' | 'borradores_multilingues' | 'resumen_matutino' | 'seguimiento_saliente' | 'revision_historial';
+type PromptKey = 'clasificacion_notas' | 'borradores_multilingues' | 'resumen_matutino' | 'seguimiento_saliente'
+  | 'revision_historial' | 'contacto_nuevo';
 
-async function structured<T>(key: PromptKey, input: unknown, schema: z.ZodType<T>): Promise<T> {
+/** Foto para los prompts con visión (gpt-4o-mini acepta imágenes). */
+export interface ImageInput { data: Buffer; mimeType: string }
+
+async function structured<T>(key: PromptKey, input: unknown, schema: z.ZodType<T>, image?: ImageInput): Promise<T> {
   const p = prompts[key];
   const completion = await openai().chat.completions.create({
     model: env.openaiModel,
@@ -85,7 +102,16 @@ async function structured<T>(key: PromptKey, input: unknown, schema: z.ZodType<T
     response_format: p.response_format as OpenAI.ResponseFormatJSONSchema,
     messages: [
       { role: 'system', content: p.system },
-      { role: 'user', content: JSON.stringify(input) },
+      image
+        ? {
+          role: 'user',
+          content: [
+            { type: 'text', text: JSON.stringify(input) },
+            // detail "high": los dígitos de un letrero lejano se leen mejor (cuesta ~1 centavo)
+            { type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.data.toString('base64')}`, detail: 'high' } },
+          ],
+        }
+        : { role: 'user', content: JSON.stringify(input) },
     ],
   });
   const choice = completion.choices[0];
@@ -154,6 +180,17 @@ export interface HistorialInput {
 }
 export const reviewChatHistory = (input: HistorialInput) =>
   structured('revision_historial', input, HistorialSchema);
+
+export interface ContactoInput {
+  instruccion: string;
+  hay_foto: boolean;
+  plantillas: { nombre: string; preguntas: string[] }[];
+  tono: string;
+  firma: string | null;
+  nombre_usuaria: string | null;
+}
+export const prepareContact = (input: ContactoInput, image?: ImageInput) =>
+  structured('contacto_nuevo', input, ContactoSchema, image);
 
 /** Transcribe un audio con whisper-1. Para notas propias se fija español. */
 export async function transcribe(

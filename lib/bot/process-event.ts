@@ -9,11 +9,12 @@ import { handleIncoming, markChatAnsweredManually, markFollowupReplied } from '.
 import { handleNote } from './notes';
 import { analyzeOutgoingSafe } from './outgoing';
 import { runCommand } from './run-command';
-import { downloadAudio, sendBot } from './send';
+import { downloadAudio, downloadImage, sendBot } from './send';
+import { handleContactRequest, looksLikeContactText } from './contact';
 
 export type ProcessResult =
   | 'sin_usuario' | 'conexion' | 'ignorado_bucle' | 'duplicado' | 'ignorado_filtro'
-  | 'nota' | 'comando' | 'buzon' | 'respuesta_propia' | 'error';
+  | 'nota' | 'comando' | 'contacto' | 'buzon' | 'respuesta_propia' | 'error';
 
 /** ¿Es el chat propio ("Mis Notas")? Compara contra JID y LID guardados y el dueño informado por el proveedor. */
 export function isSelfChat(ctx: UserCtx, ev: WaMessageEvent): boolean {
@@ -73,8 +74,22 @@ export async function processEvent(ev: WaEvent): Promise<ProcessResult> {
           await sendBot(ctx, await runCommand(ctx, cmd));
           result = 'comando';
         } else {
-          await sendBot(ctx, await handleNote(ctx, text, ev.messageId));
-          result = 'nota';
+          // "Contáctalo para el local" con foto, o un texto con teléfono → borrador en el Buzón
+          const contacto = ev.image || looksLikeContactText(text)
+            ? await handleContactRequest(ctx, {
+              instruccion: text,
+              image: ev.image ? await downloadImage(ctx, ev) : undefined,
+              source: 'whatsapp',
+              messageId: ev.messageId,
+            })
+            : null;
+          if (contacto?.handled) {
+            await sendBot(ctx, contacto.reply);
+            result = 'contacto';
+          } else {
+            await sendBot(ctx, await handleNote(ctx, text, ev.messageId));
+            result = 'nota';
+          }
         }
       }
     } else if (ev.fromMe) {
