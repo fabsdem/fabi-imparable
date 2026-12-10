@@ -48,7 +48,9 @@ export function supabaseApi(): DashboardApi {
     },
 
     subscribe(onChange) {
-      const channel = sb().channel('dashboard')
+      // Nombre único: al pasar de una página a otra, el canal anterior tarda en cerrarse
+      // y reutilizarlo hace que Supabase lance "cannot add postgres_changes callbacks after subscribe()".
+      const channel = sb().channel(`dashboard-${crypto.randomUUID()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'incoming_messages' }, onChange)
         .subscribe();
