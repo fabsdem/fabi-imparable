@@ -67,7 +67,7 @@ export function Dashboard() {
             <QuickCapture />
             <InboxSection items={data.inbox} />
             <div className="grid gap-8 md:grid-cols-3">
-              <TodayColumn slots={derived.slots} defaultMinutes={s.focus_minutos_default} />
+              <TodayColumn slots={derived.slots} hechas={derived.hechasHoy} defaultMinutes={s.focus_minutos_default} />
               <WaitingColumn tasks={derived.esperando} />
               <BacklogColumn tasks={derived.backlog} projects={data.projects} hoyLleno={derived.hoyLleno} />
             </div>
