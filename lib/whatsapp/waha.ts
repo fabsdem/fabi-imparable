@@ -6,7 +6,7 @@
  */
 import { env } from '@/lib/env';
 import { isGroupJid, isStatusOrBroadcastJid } from './jid';
-import { WhatsAppError, type WaChatSummary, type WaEvent, type WaHistoryMessage, type WaMessageEvent, type WhatsAppClient } from './types';
+import { WhatsAppError, type WaStatus, type WaChatSummary, type WaEvent, type WaHistoryMessage, type WaMessageEvent, type WhatsAppClient } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -21,14 +21,19 @@ function serializedId(id: Any): string | undefined {
   return id._serialized ?? id.id ?? undefined;
 }
 
+/** WORKING → conectado, SCAN_QR_CODE → esperando_qr, lo demás → desconectado. */
+export function wahaEstado(status: unknown): { estado: WaStatus['estado'] } {
+  const s = String(status ?? '');
+  return { estado: s === 'WORKING' ? 'conectado' : s === 'SCAN_QR_CODE' ? 'esperando_qr' : 'desconectado' };
+}
+
 export function parseWahaWebhook(body: Any): WaEvent | null {
   const event = String(body.event ?? '');
   const instance = String(body.session ?? '');
   const ownerJid: string | undefined = body.me?.id ?? undefined;
 
   if (event === 'session.status') {
-    const status = String(body.payload?.status ?? '');
-    const estado = status === 'WORKING' ? 'conectado' : status === 'SCAN_QR_CODE' ? 'esperando_qr' : 'desconectado';
+    const { estado } = wahaEstado(body.payload?.status);
     return { type: 'connection', provider: 'waha', instance, estado, ownerJid };
   }
   if (event !== 'message' && event !== 'message.any') return null;
@@ -151,6 +156,14 @@ export function wahaClient(session: string): WhatsAppClient {
       const body: Any = await res.json().catch(() => null);
       if (!res.ok || !body?.data) throw new WhatsAppError(`WAHA QR respondió ${res.status}`, res.status, body);
       return { qrBase64: `data:${body.mimetype ?? 'image/png'};base64,${body.data}` };
+    },
+
+    async getStatus(): Promise<WaStatus> {
+      const res = await fetch(`${base}/api/sessions/${encodeURIComponent(session)}`, { headers, cache: 'no-store' });
+      if (res.status === 404) return { estado: 'desconectado', noExiste: true };
+      const body: Any = await res.json().catch(() => null);
+      if (!res.ok) throw new WhatsAppError(`WAHA sesión respondió ${res.status}`, res.status, body);
+      return { ...wahaEstado(body?.status), ownerJid: body?.me?.id ?? undefined };
     },
   };
 }

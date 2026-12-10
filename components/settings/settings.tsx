@@ -129,7 +129,9 @@ function HistoryReview({ disabledReason }: { disabledReason: string | null }) {
 }
 
 export function SettingsPage() {
-  const { api, data } = useDashboard();
+  const { api, data, reload } = useDashboard();
+  const [motivoWa, setMotivoWa] = useState<string | null>(null);
+  const [revisandoWa, setRevisandoWa] = useState(false);
   const [form, setForm] = useState<SettingsPatch | null>(null);
   const [saving, setSaving] = useState(false);
   const [nuevo, setNuevo] = useState('');
@@ -154,6 +156,18 @@ export function SettingsPage() {
     });
   }, [data, form]);
 
+  // El estado se pregunta al puente al abrir Ajustes (no depende de que llegue el webhook)
+  async function revisarWhatsApp() {
+    setRevisandoWa(true);
+    try {
+      const r = await api.syncWhatsApp();
+      setMotivoWa(r.motivo);
+      await reload();
+    } catch { /* se queda el estado guardado */ } finally { setRevisandoWa(false); }
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { revisarWhatsApp(); }, []);
+
   if (!data || !form) {
     return <div className="flex h-dvh items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
   }
@@ -171,6 +185,7 @@ export function SettingsPage() {
         wa_instance_name: form!.wa_instance_name?.trim() || null,
       });
       toast.success('Guardado.');
+      revisarWhatsApp();
     } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
   }
 
@@ -195,7 +210,13 @@ export function SettingsPage() {
       </header>
 
       <Section title="WhatsApp" description="El puente (Evolution API o WAHA) conecta tu número.">
-        <div className="flex items-center gap-2 text-sm">Estado: {estadoBadge}</div>
+        <div className="flex items-center gap-2 text-sm">
+          Estado: {estadoBadge}
+          <Button size="sm" variant="ghost" onClick={revisarWhatsApp} disabled={revisandoWa}>
+            {revisandoWa ? <Loader2 className="animate-spin" /> : <RotateCcw />} Revisar
+          </Button>
+        </div>
+        {motivoWa && <p className="text-sm text-warning">{motivoWa}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Row label="Proveedor" htmlFor="prov">
             <NativeSelect id="prov" value={form.wa_provider} onChange={(e) => set('wa_provider', e.target.value as 'evolution' | 'waha')}>
