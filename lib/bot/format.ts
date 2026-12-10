@@ -76,3 +76,8 @@ export function briefingFallback(i: BriefingFallbackInput): string {
 export function briefingEsValido(mensaje: string): boolean {
   return mensaje.startsWith(BOT_PREFIX) && mensaje.split(BOT_PREFIX).length === 2 && mensaje.length <= 900;
 }
+
+/** Preguntas de una plantilla, como nota de la tarea. */
+export function questionsNote(preguntas: string[]): string {
+  return preguntas.length ? `Preguntas:\n${preguntas.map((p) => `• ${p}`).join('\n')}` : '';
+}

@@ -62,6 +62,10 @@ export interface IncomingMessage {
   prioridad: 'normal' | 'alta';
   codigo_wa: string | null;
   sugerencia_tarea: { tipo: 'accion_propia' | 'seguimiento'; titulo: string; primer_paso: string } | null;
+  motivo_ia?: string | null;
+  /** 'contacto_nuevo' = primer mensaje a un número nuevo (migración 0006) */
+  tipo_buzon?: 'respuesta' | 'contacto_nuevo';
+  plantilla_preguntas?: string[] | null;
 }
 
 /** Contexto de una usuaria durante el procesamiento de un evento. */

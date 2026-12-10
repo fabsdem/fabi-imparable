@@ -54,6 +54,9 @@ export type SettingsPatch = Partial<Pick<UserSettings,
   | 'focus_minutos_default' | 'wa_provider' | 'wa_instance_name' | 'aprobar_por_whatsapp' | 'detectar_promesas'
   | 'modo_baja_energia' | 'modo_baja_energia_fecha'>>;
 
+/** Plantilla de preguntas para contactos nuevos (ej. "Local") */
+export interface Template { id: string; nombre: string; preguntas: string[] }
+
 /** Todo lo que la interfaz puede hacer. Hay una versión real (Supabase) y una demo. */
 export interface DashboardApi {
   load(): Promise<DashboardData>;
@@ -67,7 +70,8 @@ export interface DashboardApi {
   closeFollowup(id: string): Promise<void>;
   remind(taskId: string, text: string): Promise<void>;
   inbox(action: InboxAction): Promise<void>;
-  capture(text: string): Promise<string>;
+  /** image: data URL (jpeg) ya reducida en el navegador */
+  capture(text: string, image?: string): Promise<string>;
   updateSettings(patch: SettingsPatch): Promise<void>;
   createProject(nombre: string, color: string): Promise<void>;
   updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado'>>): Promise<void>;
@@ -77,6 +81,9 @@ export interface DashboardApi {
   /** Revisa el historial de WhatsApp (últimos 30 días) y crea pendientes no urgentes */
   scanHistory(): Promise<{ chatsRevisados: number; pendientesCreados: number }>;
   lastHistoryScan(): Promise<HistoryScan | null>;
+  listTemplates(): Promise<Template[]>;
+  saveTemplate(t: { id?: string; nombre: string; preguntas: string[] }): Promise<void>;
+  deleteTemplate(id: string): Promise<void>;
   signOut(): Promise<void>;
 }
 
