@@ -2,7 +2,7 @@
 import { supabaseBrowser } from '@/lib/supabase/browser';
 import { localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
-import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project, type Template } from './types';
+import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project, type ProjectOption, type Template } from './types';
 
 const sb = () => supabaseBrowser();
 
@@ -53,6 +53,7 @@ export function supabaseApi(): DashboardApi {
       const channel = sb().channel(`dashboard-${crypto.randomUUID()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'incoming_messages' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'project_opciones' }, onChange)
         .subscribe();
       return () => { sb().removeChannel(channel); };
     },
@@ -134,6 +135,37 @@ export function supabaseApi(): DashboardApi {
     async lastHistoryScan() {
       const r = await backend<{ ultimo: HistoryScan | null }>('/api/historial');
       return r.ultimo;
+    },
+
+    async createProjectFromText(texto, buscar) {
+      return backend<{ projectId: string; mensaje: string }>('/api/proyectos', { method: 'POST', body: JSON.stringify({ action: 'create', texto, buscar }) });
+    },
+
+    async loadProject(id) {
+      const [p, o, t] = await Promise.all([
+        sb().from('projects').select('*').eq('id', id).single(),
+        sb().from('project_opciones').select('*').eq('project_id', id).order('numero'),
+        sb().from('tasks').select('*').eq('project_id', id).in('estado', ['hoy', 'backlog', 'esperando']).order('created_at'),
+      ]);
+      return { project: check(p).data as Project, opciones: check(o).data as ProjectOption[], tasks: check(t).data as DashTask[] };
+    },
+
+    async searchProject(id) {
+      const r = await backend<{ mensaje: string }>('/api/proyectos', { method: 'POST', body: JSON.stringify({ action: 'search', projectId: id }) });
+      return r.mensaje;
+    },
+
+    async contactProjectOptions(id, numeros) {
+      const r = await backend<{ mensaje: string }>('/api/proyectos', { method: 'POST', body: JSON.stringify({ action: 'contact', projectId: id, numeros }) });
+      return r.mensaje;
+    },
+
+    async setOptionState(id, estado) {
+      check(await sb().from('project_opciones').update({ estado }).eq('id', id));
+    },
+
+    async addProjectStep(projectId, titulo) {
+      check(await sb().from('tasks').insert({ project_id: projectId, tipo: 'accion_propia', estado: 'backlog', titulo, primer_paso: titulo, origen: 'dashboard' }));
     },
 
     async listTemplates() {

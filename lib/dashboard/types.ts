@@ -6,6 +6,37 @@ export interface Project {
   color: string;
   archivado: boolean;
   orden: number;
+  // Migración 0007: proyectos desde un mensaje
+  resumen?: string | null;
+  ficha?: { campo: string; valor: string }[];
+  plantilla_nombre?: string | null;
+  origen_texto?: string | null;
+  ultima_busqueda_at?: string | null;
+}
+
+export type OpcionEstado = 'por_contactar' | 'esperando' | 'interesa' | 'descartado';
+
+export interface ProjectOption {
+  id: string;
+  project_id: string;
+  numero: number;
+  titulo: string;
+  resumen: string | null;
+  precio: string | null;
+  url: string | null;
+  telefono: string | null;
+  contacto_nombre: string | null;
+  fuente: 'busqueda' | 'foto' | 'manual';
+  estado: OpcionEstado;
+  incoming_message_id: string | null;
+  respondio_at: string | null;
+}
+
+export interface ProjectDetail {
+  project: Project;
+  opciones: ProjectOption[];
+  /** Tareas abiertas del proyecto (Hoy, Backlog y Esperando) */
+  tasks: DashTask[];
 }
 
 export type DashTask = Task & {
@@ -81,6 +112,13 @@ export interface DashboardApi {
   /** Revisa el historial de WhatsApp (últimos 30 días) y crea pendientes no urgentes */
   scanHistory(): Promise<{ chatsRevisados: number; pendientesCreados: number }>;
   lastHistoryScan(): Promise<HistoryScan | null>;
+  // Proyectos desde un mensaje
+  createProjectFromText(texto: string, buscar: boolean): Promise<{ projectId: string; mensaje: string }>;
+  loadProject(id: string): Promise<ProjectDetail>;
+  searchProject(id: string): Promise<string>;
+  contactProjectOptions(id: string, numeros: number[]): Promise<string>;
+  setOptionState(id: string, estado: OpcionEstado): Promise<void>;
+  addProjectStep(projectId: string, titulo: string): Promise<void>;
   listTemplates(): Promise<Template[]>;
   saveTemplate(t: { id?: string; nombre: string; preguntas: string[] }): Promise<void>;
   deleteTemplate(id: string): Promise<void>;

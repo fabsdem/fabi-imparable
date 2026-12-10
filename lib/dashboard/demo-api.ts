@@ -2,7 +2,7 @@
 /** Datos de ejemplo en memoria para ver el diseño sin Supabase (NEXT_PUBLIC_DEMO=1). */
 import { addDays, localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
-import type { DashboardApi, DashboardData, DashTask, InboxItem, Project, Template } from './types';
+import type { DashboardApi, DashboardData, DashTask, InboxItem, Project, ProjectOption, Template } from './types';
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const today = localDate(tz);
@@ -17,6 +17,13 @@ const settings: UserSettings = {
 };
 
 const projects: Project[] = [
+  {
+    id: 'p4', nombre: 'Local para cafetería de Ana', color: '#7dd3c0', archivado: false, orden: -1,
+    resumen: 'Local de unos 80 m2 en el centro de Cancún para la cafetería de Ana, hasta $25,000 al mes.',
+    ficha: [{ campo: 'Zona', valor: 'Centro de Cancún' }, { campo: 'Tamaño', valor: 'Unos 80 m2' }, { campo: 'Presupuesto', valor: 'Hasta $25,000/mes' }, { campo: 'Para cuándo', valor: 'Enero' }],
+    plantilla_nombre: 'Local', origen_texto: 'Hola Fabi! Ando buscando un local para mi cafetería, unos 80 m2 en el centro, que no pase de 25 mil al mes. Lo ocupo para enero 🙏',
+    ultima_busqueda_at: new Date().toISOString(),
+  },
   { id: 'p1', nombre: 'Casa', color: '#a1a1aa', archivado: false, orden: 0 },
   { id: 'p2', nombre: 'Trabajo', color: '#7dd3c0', archivado: false, orden: 1 },
   { id: 'p3', nombre: 'Salud', color: '#c4b5fd', archivado: false, orden: 2 },
@@ -34,6 +41,7 @@ function task(p: Partial<DashTask>): DashTask {
 }
 
 const tasks: DashTask[] = [
+  task({ titulo: 'Revisar las opciones de locales', primer_paso: 'Abrir el proyecto y marcar 2 opciones que te interesen', project_id: 'p4', origen: 'proyecto' }),
   task({ titulo: 'Pagar el impuesto predial', primer_paso: 'Abrir la app del banco y buscar el recibo del predial', urgencia: 'alta', estado: 'hoy', hoy_fecha: today, hoy_slot: 1, project_id: 'p1', fecha_limite: addDays(today, 1), es_micro: true }),
   task({ titulo: 'Enviar la presentación a Mark', primer_paso: 'Abrir la carpeta Presentaciones y adjuntar el archivo al chat', estado: 'hecha', hoy_fecha: today, project_id: 'p2', completada_at: ago(0, 1), focus_minutos_total: 25 }),
   task({ titulo: 'Pedir cita con la dermatóloga', primer_paso: 'Buscar el número de la clínica en tus contactos', estado: 'hoy', hoy_fecha: today, hoy_slot: 3, project_id: 'p3', es_micro: true }),
@@ -72,6 +80,17 @@ const inbox: InboxItem[] = [
   },
 ];
 
+const op = (p: Partial<ProjectOption>): ProjectOption => ({
+  id: `o${p.numero}`, project_id: 'p4', numero: 1, titulo: '', resumen: null, precio: null, url: null, telefono: null,
+  contacto_nombre: null, fuente: 'busqueda', estado: 'por_contactar', incoming_message_id: null, respondio_at: null, ...p,
+});
+const opciones: ProjectOption[] = [
+  op({ numero: 1, titulo: 'Local 85 m2 en Av. Tulum, SM 3', resumen: 'Planta baja a pie de calle, con baño y bodega.', precio: '$24,000/mes', url: 'https://ejemplo.com/1', telefono: '9981234567', contacto_nombre: 'Inmobiliaria Sol', estado: 'esperando', incoming_message_id: 'x', respondio_at: ago(0, 1) }),
+  op({ numero: 2, titulo: 'Local esquina en Av. Uxmal', resumen: '90 m2, ideal para cafetería, estacionamiento.', precio: '$27,000/mes', url: 'https://ejemplo.com/2', telefono: '9987654321' }),
+  op({ numero: 3, titulo: 'Plaza Las Palmas, local 4', resumen: '70 m2 en plaza con flujo peatonal.', precio: null, url: 'https://ejemplo.com/3' }),
+  op({ numero: 4, titulo: 'Local en SM 22 junto al parque', resumen: '80 m2, requiere adecuaciones.', precio: '$18,000/mes', url: 'https://ejemplo.com/4', estado: 'descartado' }),
+];
+
 let plantillas: Template[] = [
   { id: 'pl1', nombre: 'Local', preguntas: ['¿Sigue disponible?', '¿Qué uso de suelo tiene?', '¿Me confirmas el precio de la renta?', '¿Comparten comisión?'] },
 ];
@@ -107,6 +126,25 @@ export function demoApi(): DashboardApi {
       }
       data.inbox = data.inbox.filter((m) => m.id !== a.incomingId); emit();
     },
+    async createProjectFromText(texto) {
+      await wait(1200);
+      return { projectId: 'p4', mensaje: `📁 Proyecto: *Local para cafetería de Ana*\nEncontré 4 opciones.` + (texto ? '' : '') };
+    },
+    async loadProject(id) {
+      await wait();
+      const project = data.projects.find((p) => p.id === id);
+      if (!project) throw new Error('No encontré ese proyecto.');
+      return { project, opciones: opciones.filter((o) => o.project_id === id), tasks: data.tasks.filter((t) => t.project_id === id && ['hoy', 'backlog', 'esperando'].includes(t.estado)) };
+    },
+    async searchProject() { await wait(1500); return 'Busqué otra vez y no encontré opciones nuevas.'; },
+    async contactProjectOptions(_id, numeros) {
+      await wait(800);
+      numeros.forEach((n) => { const o = opciones.find((x) => x.numero === n); if (o) o.incoming_message_id = 'demo'; });
+      emit();
+      return `Listo: preparé ${numeros.length === 1 ? 'el mensaje' : 'los mensajes'}. Están en tu Buzón y no se envían hasta que los apruebes.`;
+    },
+    async setOptionState(id, estado) { const o = opciones.find((x) => x.id === id); if (o) o.estado = estado; emit(); },
+    async addProjectStep(projectId, titulo) { data.tasks.push(task({ titulo, primer_paso: titulo, project_id: projectId })); emit(); },
     async listTemplates() { return plantillas.map((p) => ({ ...p })); },
     async saveTemplate(t) {
       if (t.id) plantillas = plantillas.map((p) => (p.id === t.id ? { ...p, ...t, id: p.id } : p));

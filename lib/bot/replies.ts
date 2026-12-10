@@ -53,30 +53,43 @@ export async function sendInboxReply(ctx: UserCtx, incomingId: string, text: str
 
 /** Primer mensaje a un contacto nuevo ya enviado → "Esperando respuesta" con las preguntas anotadas. */
 async function startContactFollowup(ctx: UserCtx, msg: IncomingMessage) {
-  try {
+  try { // el mensaje ya salió: si algo de aquí falla, no se revierte
+    let projectId: string | null = null;
+    if (msg.project_opcion_id) {
+      const { data: o } = await db().from('project_opciones').select('project_id').eq('id', msg.project_opcion_id).maybeSingle();
+      projectId = (o?.project_id as string | undefined) ?? null;
+    }
     const { data: abierta } = await db().from('tasks').select('id')
       .eq('user_id', ctx.userId).eq('estado', 'esperando').eq('contacto_jid', msg.chat_jid).limit(1);
-    if (abierta?.length) return;
-    const nombre = msg.sender_nombre ?? 'el contacto';
-    const tema = msg.motivo_ia ? ` sobre ${msg.motivo_ia.charAt(0).toLowerCase()}${msg.motivo_ia.slice(1)}` : '';
-    const { error } = await db().from('tasks').insert({
-      user_id: ctx.userId,
-      tipo: 'seguimiento',
-      estado: 'esperando',
-      titulo: (msg.sugerencia_tarea?.titulo ?? `Esperar respuesta de ${nombre}`).slice(0, 200),
-      primer_paso: msg.sugerencia_tarea?.primer_paso ?? 'Abrir el chat y ver si ya respondió',
-      notas: [msg.motivo_ia, questionsNote(msg.plantilla_preguntas ?? [])].filter(Boolean).join('\n\n') || null,
-      urgencia: 'media',
-      contacto_nombre: nombre,
-      contacto_jid: msg.chat_jid,
-      esperando_desde: new Date().toISOString(),
-      recordatorio_borrador: `Hola, te escribí${tema}. ¿Me ayudas con la información cuando puedas? ¡Gracias!`,
-      origen: 'contacto_nuevo',
-      incoming_message_id: msg.id,
-    });
-    if (error) throw error;
+    let taskId = (abierta?.[0]?.id as string | undefined) ?? null;
+    if (!taskId) {
+      const nombre = msg.sender_nombre ?? 'el contacto';
+      const tema = msg.motivo_ia ? ` sobre ${msg.motivo_ia.charAt(0).toLowerCase()}${msg.motivo_ia.slice(1)}` : '';
+      const { data: t, error } = await db().from('tasks').insert({
+        user_id: ctx.userId,
+        project_id: projectId,
+        tipo: 'seguimiento',
+        estado: 'esperando',
+        titulo: (msg.sugerencia_tarea?.titulo ?? `Esperar respuesta de ${nombre}`).slice(0, 200),
+        primer_paso: msg.sugerencia_tarea?.primer_paso ?? 'Abrir el chat y ver si ya respondió',
+        notas: [msg.motivo_ia, questionsNote(msg.plantilla_preguntas ?? [])].filter(Boolean).join('\n\n') || null,
+        urgencia: 'media',
+        contacto_nombre: nombre,
+        contacto_jid: msg.chat_jid,
+        esperando_desde: new Date().toISOString(),
+        recordatorio_borrador: `Hola, te escribí${tema}. ¿Me ayudas con la información cuando puedas? ¡Gracias!`,
+        origen: 'contacto_nuevo',
+        incoming_message_id: msg.id,
+      }).select('id').single();
+      if (error) throw error;
+      taskId = t.id as string;
+    }
+    if (msg.project_opcion_id) {
+      await db().from('project_opciones').update({ estado: 'esperando', task_id: taskId })
+        .eq('id', msg.project_opcion_id).eq('estado', 'por_contactar');
+    }
   } catch (err) {
-    console.error('[contacto] no se pudo crear el seguimiento', err); // el mensaje ya salió: no se revierte
+    console.error('[contacto] no se pudo crear el seguimiento', err);
   }
 }
 

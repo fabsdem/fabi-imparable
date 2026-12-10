@@ -5,6 +5,7 @@ import { pickMicroTask, todayTasks } from './db';
 import { formatTop3, validacionPositiva } from './format';
 import { discardInbox, PLACEHOLDER, sendInboxReply } from './replies';
 import type { IncomingMessage } from '@/lib/types';
+import { contactOptions, createProjectFromMessage, recentNote, runProjectSearch, searchSummary } from './project';
 
 const db = () => supabaseAdmin();
 
@@ -85,6 +86,29 @@ export async function runCommand(ctx: UserCtx, cmd: Command): Promise<string> {
       if (!msg) return `No hay un borrador pendiente con la letra ${cmd.code}.`;
       await discardInbox(ctx, msg.id);
       return `Descartado. ${quien(msg)} sale de tu buzón.`;
+    }
+
+    case 'project': {
+      const nota = cmd.text ? null : recentNote(ctx.settings);
+      const texto = cmd.text ?? nota;
+      if (!texto) {
+        // "búscalo" solo, justo después de crear un proyecto: busca más opciones para ese
+        if (cmd.search && ctx.settings.ultimo_proyecto_id) {
+          const nuevas = await runProjectSearch(ctx, ctx.settings.ultimo_proyecto_id);
+          return searchSummary(nuevas);
+        }
+        return 'Mándame primero el mensaje (puedes reenviarlo aquí) y luego escribe "búscalo" o "haz proyecto". También sirve: "haz proyecto: busco local de 80 m2 en el centro".';
+      }
+      const r = await createProjectFromMessage(ctx, {
+        texto, buscar: cmd.search, notaMessageId: nota ? ctx.settings.ultima_nota_message_id : null,
+      });
+      return r.reply;
+    }
+
+    case 'contact_options': {
+      const projectId = ctx.settings.ultimo_proyecto_id;
+      if (!projectId) return 'Primero crea un proyecto con "búscalo" para tener opciones numeradas.';
+      return contactOptions(ctx, projectId, cmd.nums, 'whatsapp');
     }
 
     case 'list': {

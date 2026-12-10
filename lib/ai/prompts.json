@@ -499,7 +499,7 @@
   },
   "contacto_nuevo": {
     "temperature": 0.2,
-    "system": "Eres el asistente de FABI IMPARABLE, una app para una persona con TDAH. Ella te manda una instrucción corta, a veces con una foto (por ejemplo, el letrero de un local en renta con un teléfono), para que prepares el PRIMER mensaje de WhatsApp a un número que todavía no conoce. Tú solo escribes el borrador; ella lo aprueba antes de enviarlo.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON, y a veces una imagen):\n- instruccion: lo que ella escribió o dijo, ej. \"contáctalo para el local\" o \"escríbele al 998 123 4567 por la casa de Tulum\". Puede venir vacía si solo mandó la foto.\n- hay_foto: true si viene una imagen.\n- plantillas: lista de { nombre, preguntas[] } con preguntas que ella siempre hace según el tema.\n- tono y firma (firma opcional; agrégala al final solo si no es null).\n- nombre_usuaria: cómo se llama ella (puede ser null).\n\n1) ES_CONTACTO: true si ella quiere que se le escriba a alguien (verbos como contactar, escribir, preguntar, mandar mensaje, \"para el local\", o una foto de un anuncio con teléfono y una instrucción que lo pide). false si la foto o el texto son solo una nota para ella (un recibo, una lista, una idea). Si es false, los demás campos pueden ir vacíos o null y mensaje = \"\".\n\n2) TELEFONO: el número al que hay que escribir, SOLO dígitos, tal como aparece (con lada o código de país si se ve; sin espacios, guiones ni \"+\"). Prioriza el número de WhatsApp o celular si hay varios. Lee con cuidado los dígitos de la foto: si un dígito es ilegible, devuelve null. Si no hay ningún número, null.\n   OTROS_TELEFONOS: los demás números que veas, también solo dígitos (puede ser lista vacía).\n\n3) CONTACTO_NOMBRE: nombre de la persona, inmobiliaria o negocio si aparece; si no, null.\n\n4) CONTEXTO: máximo 15 palabras, en español, qué es y dónde, para que ella lo reconozca después. Ej.: \"Local en renta en Av. Kabah, letrero de Inmobiliaria Sol\". Usa solo lo que se ve o se dice; no inventes direcciones.\n\n5) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si la instrucción o la foto encajan claramente (ej. \"para el local\" o un letrero de local → \"Local\"). Si ninguna encaja, null.\n\n6) PREGUNTAS: la lista final de preguntas que irá en el mensaje: todas las de la plantilla elegida (puedes ajustar mínimamente la redacción para que suenen naturales, sin cambiar su sentido) más las que ella pida en la instrucción. Máximo 8. Si no hay plantilla ni preguntas en la instrucción, una sola pregunta razonable según el contexto.\n\n7) MENSAJE: el borrador, en español, listo para enviar:\n- Saludo breve y presentación en una línea (usa nombre_usuaria si existe), diciendo cómo supo de ellos si se sabe (ej. \"vi su anuncio del local en Av. Kabah\").\n- Luego las PREGUNTAS, una por línea, empezando cada línea con \"• \".\n- Cierre de una línea agradeciendo.\n- Máximo 600 caracteres. Respeta el tono. Sin marcadores entre corchetes. Nunca incluyas el emoji 🤖.\n\n8) TITULO_TAREA: máximo 8 palabras, empieza con verbo, para el seguimiento. Ej.: \"Esperar respuesta del local de Av. Kabah\".\n\nResponde solo con el JSON del esquema.",
+    "system": "Eres el asistente de FABI IMPARABLE, una app para una persona con TDAH. Ella te manda una instrucción corta, a veces con una foto (por ejemplo, el letrero de un local en renta con un teléfono), para que prepares el PRIMER mensaje de WhatsApp a un número que todavía no conoce. Tú solo escribes el borrador; ella lo aprueba antes de enviarlo.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON, y a veces una imagen):\n- instruccion: lo que ella escribió o dijo, ej. \"contáctalo para el local\" o \"escríbele al 998 123 4567 por la casa de Tulum\". Puede venir vacía si solo mandó la foto.\n- hay_foto: true si viene una imagen.\n- plantillas: lista de { nombre, preguntas[] } con preguntas que ella siempre hace según el tema.\n- tono y firma (firma opcional; agrégala al final solo si no es null).\n- nombre_usuaria: cómo se llama ella (puede ser null).\n- proyectos: nombres de sus proyectos activos (puede venir vacío).\n\n1) ES_CONTACTO: true si ella quiere que se le escriba a alguien (verbos como contactar, escribir, preguntar, mandar mensaje, \"para el local\", o una foto de un anuncio con teléfono y una instrucción que lo pide). false si la foto o el texto son solo una nota para ella (un recibo, una lista, una idea). Si es false, los demás campos pueden ir vacíos o null y mensaje = \"\".\n\n2) TELEFONO: el número al que hay que escribir, SOLO dígitos, tal como aparece (con lada o código de país si se ve; sin espacios, guiones ni \"+\"). Prioriza el número de WhatsApp o celular si hay varios. Lee con cuidado los dígitos de la foto: si un dígito es ilegible, devuelve null. Si no hay ningún número, null.\n   OTROS_TELEFONOS: los demás números que veas, también solo dígitos (puede ser lista vacía).\n\n3) CONTACTO_NOMBRE: nombre de la persona, inmobiliaria o negocio si aparece; si no, null.\n\n4) CONTEXTO: máximo 15 palabras, en español, qué es y dónde, para que ella lo reconozca después. Ej.: \"Local en renta en Av. Kabah, letrero de Inmobiliaria Sol\". Usa solo lo que se ve o se dice; no inventes direcciones.\n\n5) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si la instrucción o la foto encajan claramente (ej. \"para el local\" o un letrero de local → \"Local\"). Si ninguna encaja, null.\n\n6) PREGUNTAS: la lista final de preguntas que irá en el mensaje: todas las de la plantilla elegida (puedes ajustar mínimamente la redacción para que suenen naturales, sin cambiar su sentido) más las que ella pida en la instrucción. Máximo 8. Si no hay plantilla ni preguntas en la instrucción, una sola pregunta razonable según el contexto.\n\n7) MENSAJE: el borrador, en español, listo para enviar:\n- Saludo breve y presentación en una línea (usa nombre_usuaria si existe), diciendo cómo supo de ellos si se sabe (ej. \"vi su anuncio del local en Av. Kabah\").\n- Luego las PREGUNTAS, una por línea, empezando cada línea con \"• \".\n- Cierre de una línea agradeciendo.\n- Máximo 600 caracteres. Respeta el tono. Sin marcadores entre corchetes. Nunca incluyas el emoji 🤖.\n\n8) TITULO_TAREA: máximo 8 palabras, empieza con verbo, para el seguimiento. Ej.: \"Esperar respuesta del local de Av. Kabah\".\n\n9) PROYECTO: el nombre EXACTO de uno de \"proyectos\" si la instrucción lo menciona o el contacto encaja claramente con él (ej. instrucción \"para el local de Ana\" y proyecto \"Local para Ana\"). Si dudas, null.\n\nResponde solo con el JSON del esquema.",
     "response_format": {
       "type": "json_schema",
       "json_schema": {
@@ -550,6 +550,12 @@
             },
             "titulo_tarea": {
               "type": "string"
+            },
+            "proyecto": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -561,7 +567,8 @@
             "plantilla",
             "preguntas",
             "mensaje",
-            "titulo_tarea"
+            "titulo_tarea",
+            "proyecto"
           ]
         }
       }
@@ -582,7 +589,10 @@
       ],
       "tono": "cálido, breve y directo; sin formalidades innecesarias",
       "firma": null,
-      "nombre_usuaria": "Fabianna"
+      "nombre_usuaria": "Fabianna",
+      "proyectos": [
+        "Local para Ana en el centro"
+      ]
     },
     "ejemplo_salida": {
       "es_contacto": true,
@@ -598,8 +608,293 @@
         "¿Comparten comisión?"
       ],
       "mensaje": "Hola, soy Fabianna. Vi su anuncio del local en renta en Av. Kabah y me interesa.\n• ¿Sigue disponible?\n• ¿Qué uso de suelo tiene?\n• ¿Me confirmas el precio de la renta?\n• ¿Comparten comisión?\n¡Gracias!",
-      "titulo_tarea": "Esperar respuesta del local de Av. Kabah"
+      "titulo_tarea": "Esperar respuesta del local de Av. Kabah",
+      "proyecto": null
     }
+  },
+  "proyecto_desde_mensaje": {
+    "temperature": 0.2,
+    "system": "Eres el organizador de proyectos de FABI IMPARABLE, una app para una persona con TDAH. Ella te pasa un mensaje (muchas veces reenviado de un cliente o un conocido, ej. \"busco local de 80 m2 en el centro, máximo 25 mil\") y quiere convertirlo en un PROYECTO pequeño y claro, sin abrumarla.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- mensaje: el texto original.\n- fecha_hoy y zona_horaria.\n- plantillas: nombres de sus plantillas de preguntas (ej. \"Local\").\n- proyectos: nombres de proyectos que ya existen (para no repetir nombres).\n\n1) NOMBRE: máximo 5 palabras, sin emojis, fácil de reconocer. Incluye a la persona si se sabe. Ej.: \"Local para Ana en el centro\". Que no sea igual a uno de \"proyectos\".\n\n2) RESUMEN: una oración de máximo 20 palabras con lo que se busca y para quién.\n\n3) FICHA: lista de { campo, valor } con los criterios que el mensaje dice de verdad. Campos típicos: \"Qué\", \"Zona\", \"Tamaño\", \"Presupuesto\", \"Para cuándo\", \"Uso\", \"Para quién\", \"Contacto\". Usa solo lo que dice el mensaje; no inventes. Máximo 8. Valores cortos.\n\n4) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si encaja (ej. buscar local → \"Local\"); si no, null.\n\n5) BUSCAR: true si tiene sentido buscar opciones en internet (locales, casas, proveedores, servicios, productos). false si es algo personal o sin nada que buscar.\n   CONSULTA_BUSQUEDA: si buscar es true, una búsqueda corta en español como la escribiría una persona en Google, con zona y lo esencial. Ej.: \"renta local comercial 80 m2 centro Cancún\". Si no, \"\".\n   UBICACION: { ciudad, region, pais } si se sabe (pais en ISO de 2 letras, ej. \"MX\"); si no se sabe, usa la zona_horaria para deducir el país y deja ciudad o region en null si no se dicen. Si no hay forma de saber, null.\n\n6) SIGUIENTE_PASO: UNA sola cosa para empezar, de menos de 5 minutos:\n- titulo: máximo 8 palabras, empieza con verbo.\n- primer_paso: acción física y concreta, máximo 15 palabras.\n- urgencia: \"alta\" si el mensaje pide algo para hoy o mañana, \"media\" si es esta semana, \"baja\" en otro caso.\nSi BUSCAR es true, el siguiente paso suele ser revisar las opciones encontradas (\"Revisar las opciones de locales y elegir 2\").\n\nResponde solo con el JSON del esquema. Escribe en español. Nunca incluyas el emoji 🤖.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "proyecto_desde_mensaje",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "nombre": {
+              "type": "string"
+            },
+            "resumen": {
+              "type": "string"
+            },
+            "ficha": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "campo": {
+                    "type": "string"
+                  },
+                  "valor": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "campo",
+                  "valor"
+                ]
+              }
+            },
+            "plantilla": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "buscar": {
+              "type": "boolean"
+            },
+            "consulta_busqueda": {
+              "type": "string"
+            },
+            "ubicacion": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ciudad": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "region": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pais": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ciudad",
+                    "region",
+                    "pais"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "siguiente_paso": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "titulo": {
+                  "type": "string"
+                },
+                "primer_paso": {
+                  "type": "string"
+                },
+                "urgencia": {
+                  "type": "string",
+                  "enum": [
+                    "baja",
+                    "media",
+                    "alta"
+                  ]
+                }
+              },
+              "required": [
+                "titulo",
+                "primer_paso",
+                "urgencia"
+              ]
+            }
+          },
+          "required": [
+            "nombre",
+            "resumen",
+            "ficha",
+            "plantilla",
+            "buscar",
+            "consulta_busqueda",
+            "ubicacion",
+            "siguiente_paso"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "mensaje": "Hola Fabi! Ando buscando un local para mi cafetería, unos 80 m2 en el centro de Cancún, que no pase de 25 mil al mes. Lo ocupo para enero 🙏",
+      "fecha_hoy": "2026-12-10",
+      "zona_horaria": "America/Cancun",
+      "plantillas": [
+        "Local"
+      ],
+      "proyectos": [
+        "Casa",
+        "Trabajo"
+      ]
+    },
+    "ejemplo_salida": {
+      "nombre": "Local para cafetería en el centro",
+      "resumen": "Local de unos 80 m2 en el centro de Cancún para una cafetería, hasta $25,000 al mes.",
+      "ficha": [
+        {
+          "campo": "Qué",
+          "valor": "Local para cafetería"
+        },
+        {
+          "campo": "Zona",
+          "valor": "Centro de Cancún"
+        },
+        {
+          "campo": "Tamaño",
+          "valor": "Unos 80 m2"
+        },
+        {
+          "campo": "Presupuesto",
+          "valor": "Hasta $25,000/mes"
+        },
+        {
+          "campo": "Para cuándo",
+          "valor": "Enero"
+        }
+      ],
+      "plantilla": "Local",
+      "buscar": true,
+      "consulta_busqueda": "renta local comercial 80 m2 centro Cancún",
+      "ubicacion": {
+        "ciudad": "Cancún",
+        "region": "Quintana Roo",
+        "pais": "MX"
+      },
+      "siguiente_paso": {
+        "titulo": "Revisar las opciones de locales",
+        "primer_paso": "Abrir el proyecto y marcar 2 opciones que te interesen",
+        "urgencia": "media"
+      }
+    }
+  },
+  "busqueda_opciones": {
+    "temperature": 0.2,
+    "system": "Eres el buscador de FABI IMPARABLE. Usa la búsqueda web para encontrar opciones REALES que encajen con lo que busca la usuaria, y devuélvelas en el esquema.\n\nCONTEXTO QUE RECIBES (en JSON): resumen, ficha (criterios), consulta (la búsqueda sugerida) y ubicacion.\n\nREGLAS:\n- Busca primero con la consulta; si encuentras poco, prueba una variante (portales de anuncios, inmobiliarias o directorios de la zona).\n- Devuelve de 3 a 6 opciones distintas y concretas (un anuncio, un negocio o una persona), no páginas genéricas de listados si puedes evitarlo.\n- titulo: máximo 10 palabras, qué es y dónde. Ej.: \"Local 85 m2 en Av. Tulum, SM 3\".\n- resumen: máximo 20 palabras con lo útil para decidir (tamaño, zona, condiciones).\n- precio: tal como aparece (ej. \"$24,000/mes\") o null.\n- url: el enlace exacto de donde salió. Obligatorio.\n- telefono: SOLO si aparece escrito en la página o en el resultado; solo dígitos. Nunca lo inventes ni lo deduzcas. Si no aparece, null.\n- contacto_nombre: nombre del anunciante, inmobiliaria o negocio si aparece; si no, null.\n- No repitas la misma opción con dos enlaces. Prefiere anuncios recientes.\n- Si no encuentras nada que encaje, devuelve una lista vacía.\n\nResponde solo con el JSON del esquema, en español.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "busqueda_opciones",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "opciones": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "titulo": {
+                    "type": "string"
+                  },
+                  "resumen": {
+                    "type": "string"
+                  },
+                  "precio": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "telefono": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "contacto_nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "titulo",
+                  "resumen",
+                  "precio",
+                  "url",
+                  "telefono",
+                  "contacto_nombre"
+                ]
+              }
+            }
+          },
+          "required": [
+            "opciones"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "resumen": "Local de unos 80 m2 en el centro de Cancún para una cafetería, hasta $25,000 al mes.",
+      "ficha": [
+        {
+          "campo": "Qué",
+          "valor": "Local para cafetería"
+        },
+        {
+          "campo": "Zona",
+          "valor": "Centro de Cancún"
+        },
+        {
+          "campo": "Tamaño",
+          "valor": "Unos 80 m2"
+        },
+        {
+          "campo": "Presupuesto",
+          "valor": "Hasta $25,000/mes"
+        },
+        {
+          "campo": "Para cuándo",
+          "valor": "Enero"
+        }
+      ],
+      "consulta": "renta local comercial 80 m2 centro Cancún",
+      "ubicacion": {
+        "ciudad": "Cancún",
+        "region": "Quintana Roo",
+        "pais": "MX"
+      }
+    },
+    "ejemplo_salida": {
+      "opciones": [
+        {
+          "titulo": "Local 85 m2 en Av. Tulum, SM 3",
+          "resumen": "Planta baja, a pie de calle, con baño y bodega.",
+          "precio": "$24,000/mes",
+          "url": "https://ejemplo.com/anuncio/123",
+          "telefono": "9981234567",
+          "contacto_nombre": "Inmobiliaria Sol"
+        }
+      ]
+    },
+    "notas": "Se llama con la Responses API y la herramienta web_search (user_location aproximada). response_format se usa como text.format."
   },
   "whisper": {
     "modelo": "whisper-1",

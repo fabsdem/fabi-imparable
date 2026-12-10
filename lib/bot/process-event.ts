@@ -11,10 +11,11 @@ import { analyzeOutgoingSafe } from './outgoing';
 import { runCommand } from './run-command';
 import { downloadAudio, downloadImage, sendBot } from './send';
 import { handleContactRequest, looksLikeContactText } from './contact';
+import { rememberNote } from './project';
 
 export type ProcessResult =
   | 'sin_usuario' | 'conexion' | 'ignorado_bucle' | 'duplicado' | 'ignorado_filtro'
-  | 'nota' | 'comando' | 'contacto' | 'buzon' | 'respuesta_propia' | 'error';
+  | 'nota' | 'comando' | 'contacto' | 'proyecto' | 'buzon' | 'respuesta_propia' | 'error';
 
 /** ¿Es el chat propio ("Mis Notas")? Compara contra JID y LID guardados y el dueño informado por el proveedor. */
 export function isSelfChat(ctx: UserCtx, ev: WaMessageEvent): boolean {
@@ -72,7 +73,7 @@ export async function processEvent(ev: WaEvent): Promise<ProcessResult> {
         const cmd = parseCommand(text);
         if (cmd) {
           await sendBot(ctx, await runCommand(ctx, cmd));
-          result = 'comando';
+          result = cmd.type === 'project' ? 'proyecto' : 'comando';
         } else {
           // "Contáctalo para el local" con foto, o un texto con teléfono → borrador en el Buzón
           const contacto = ev.image || looksLikeContactText(text)
@@ -87,6 +88,7 @@ export async function processEvent(ev: WaEvent): Promise<ProcessResult> {
             await sendBot(ctx, contacto.reply);
             result = 'contacto';
           } else {
+            await rememberNote(ctx, text, ev.messageId); // por si después escribe "búscalo"
             await sendBot(ctx, await handleNote(ctx, text, ev.messageId));
             result = 'nota';
           }
