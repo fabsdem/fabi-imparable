@@ -121,7 +121,7 @@ export async function POST(req: Request) {
       const text = body.text ?? task.recordatorio_borrador;
       if (!text) return json(422, { ok: false, error: 'No hay texto de recordatorio.' });
       try {
-        const messageId = await sendAsUser(ctx, task.contacto_jid, text);
+        const messageId = await sendAsUser(ctx, task.contacto_jid, text, (task as Task & { wa_linea?: 'personal' | 'empresa' }).wa_linea ?? 'personal');
         await db().from('tasks').update({
           ultimo_recordatorio_at: new Date().toISOString(),
           recordatorios_enviados: task.recordatorios_enviados + 1,

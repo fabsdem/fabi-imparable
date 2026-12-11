@@ -74,6 +74,7 @@ export async function analyzeOutgoingSafe(ctx: UserCtx, input: OutgoingInput): P
         urgencia: r.promesa.urgencia,
         contacto_nombre: contacto,
         contacto_jid: input.chatJid,
+        wa_linea: ctx.linea ?? 'personal',
         origen: 'whatsapp_saliente',
       });
       if (error) throw error;
@@ -97,6 +98,7 @@ export async function analyzeOutgoingSafe(ctx: UserCtx, input: OutgoingInput): P
           primer_paso: `Revisar si ${contacto} respondió`,
           contacto_nombre: contacto,
           contacto_jid: input.chatJid,
+        wa_linea: ctx.linea ?? 'personal',
           esperando_desde: new Date().toISOString(),
           recordatorio_borrador: r.espera.recordatorio_borrador,
           origen: 'whatsapp_saliente',

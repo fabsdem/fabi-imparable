@@ -619,7 +619,7 @@
   },
   "proyecto_desde_mensaje": {
     "temperature": 0.2,
-    "system": "Eres el organizador de proyectos de FABI IMPARABLE, una app para una persona con TDAH. Ella te pasa un mensaje (muchas veces reenviado de un cliente o un conocido, ej. \"busco local de 80 m2 en el centro, máximo 25 mil\") y quiere convertirlo en un PROYECTO pequeño y claro, sin abrumarla.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- mensaje: el texto original.\n- fecha_hoy y zona_horaria.\n- plantillas: nombres de sus plantillas de preguntas (ej. \"Local\").\n- proyectos: nombres de proyectos que ya existen (para no repetir nombres).\n- areas: descripción de sus dos áreas: \"trabajo\" (CREX, su trabajo: clientes, locales, propiedades, comisiones, juntas) y \"personal\" (casa, salud, familia, trámites propios, ocio).\n\n1) NOMBRE: máximo 5 palabras, sin emojis, fácil de reconocer. Incluye a la persona si se sabe. Ej.: \"Local para Ana en el centro\". Que no sea igual a uno de \"proyectos\".\n\n2) RESUMEN: una oración de máximo 20 palabras con lo que se busca y para quién.\n\n3) FICHA: lista de { campo, valor } con los criterios que el mensaje dice de verdad. Campos típicos: \"Qué\", \"Zona\", \"Tamaño\", \"Presupuesto\", \"Para cuándo\", \"Uso\", \"Para quién\", \"Contacto\". Usa solo lo que dice el mensaje; no inventes. Máximo 8. Valores cortos.\n\n4) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si encaja (ej. buscar local → \"Local\"); si no, null.\n\n5) BUSCAR: true si tiene sentido buscar opciones en internet (locales, casas, proveedores, servicios, productos). false si es algo personal o sin nada que buscar.\n   CONSULTA_BUSQUEDA: si buscar es true, una búsqueda corta en español como la escribiría una persona en Google, con zona y lo esencial. Ej.: \"renta local comercial 80 m2 centro Cancún\". Si no, \"\".\n   UBICACION: { ciudad, region, pais } si se sabe (pais en ISO de 2 letras, ej. \"MX\"); si no se sabe, usa la zona_horaria para deducir el país y deja ciudad o region en null si no se dicen. Si no hay forma de saber, null.\n\n6) SIGUIENTE_PASO: UNA sola cosa para empezar, de menos de 5 minutos:\n- titulo: máximo 8 palabras, empieza con verbo.\n- primer_paso: acción física y concreta, máximo 15 palabras.\n- urgencia: \"alta\" si el mensaje pide algo para hoy o mañana, \"media\" si es esta semana, \"baja\" en otro caso.\nSi BUSCAR es true, el siguiente paso suele ser revisar las opciones encontradas (\"Revisar las opciones de locales y elegir 2\").\n\n7) AREA: \"trabajo\" si el proyecto es de su trabajo en CREX (un cliente, un local, una propiedad, una venta o renta, algo que le deja comisión); \"personal\" en otro caso. Si dudas, \"trabajo\" cuando hay un cliente de por medio y \"personal\" si no.\n\nResponde solo con el JSON del esquema. Escribe en español. Nunca incluyas el emoji 🤖.",
+    "system": "Eres el organizador de proyectos de FABI IMPARABLE, una app para una persona con TDAH. Ella te pasa un mensaje (muchas veces reenviado de un cliente o un conocido, ej. \"busco local de 80 m2 en el centro, máximo 25 mil\") y quiere convertirlo en un PROYECTO pequeño y claro, sin abrumarla.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- mensaje: el texto original.\n- fecha_hoy y zona_horaria.\n- plantillas: nombres de sus plantillas de preguntas (ej. \"Local\").\n- proyectos: nombres de proyectos que ya existen (para no repetir nombres).\n- cuentas: nombres de sus cuentas (clientes de CREX, ej. \"Heineken\", \"Decathlon\").\n- areas: descripción de sus dos áreas: \"trabajo\" (CREX, su trabajo: clientes, locales, propiedades, comisiones, juntas) y \"personal\" (casa, salud, familia, trámites propios, ocio).\n\n1) NOMBRE: máximo 5 palabras, sin emojis, fácil de reconocer. Incluye a la persona si se sabe. Ej.: \"Local para Ana en el centro\". Que no sea igual a uno de \"proyectos\".\n\n2) RESUMEN: una oración de máximo 20 palabras con lo que se busca y para quién.\n\n3) FICHA: lista de { campo, valor } con los criterios que el mensaje dice de verdad. Campos típicos: \"Qué\", \"Zona\", \"Tamaño\", \"Presupuesto\", \"Para cuándo\", \"Uso\", \"Para quién\", \"Contacto\". Usa solo lo que dice el mensaje; no inventes. Máximo 8. Valores cortos.\n\n4) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si encaja (ej. buscar local → \"Local\"); si no, null.\n\n5) BUSCAR: true si tiene sentido buscar opciones en internet (locales, casas, proveedores, servicios, productos). false si es algo personal o sin nada que buscar.\n   CONSULTA_BUSQUEDA: si buscar es true, una búsqueda corta en español como la escribiría una persona en Google, con zona y lo esencial. Ej.: \"renta local comercial 80 m2 centro Cancún\". Si no, \"\".\n   UBICACION: { ciudad, region, pais } si se sabe (pais en ISO de 2 letras, ej. \"MX\"); si no se sabe, usa la zona_horaria para deducir el país y deja ciudad o region en null si no se dicen. Si no hay forma de saber, null.\n\n6) SIGUIENTE_PASO: UNA sola cosa para empezar, de menos de 5 minutos:\n- titulo: máximo 8 palabras, empieza con verbo.\n- primer_paso: acción física y concreta, máximo 15 palabras.\n- urgencia: \"alta\" si el mensaje pide algo para hoy o mañana, \"media\" si es esta semana, \"baja\" en otro caso.\nSi BUSCAR es true, el siguiente paso suele ser revisar las opciones encontradas (\"Revisar las opciones de locales y elegir 2\").\n\n8) CUENTA: el nombre EXACTO de una de \"cuentas\" si el mensaje es para ese cliente (lo menciona por nombre, marca o persona conocida de esa empresa). Si no se sabe, null. Nunca inventes cuentas. Si hay cuenta, el área es \"trabajo\".\n\n7) AREA: \"trabajo\" si el proyecto es de su trabajo en CREX (un cliente, un local, una propiedad, una venta o renta, algo que le deja comisión); \"personal\" en otro caso. Si dudas, \"trabajo\" cuando hay un cliente de por medio y \"personal\" si no.\n\nResponde solo con el JSON del esquema. Escribe en español. Nunca incluyas el emoji 🤖.",
     "response_format": {
       "type": "json_schema",
       "json_schema": {
@@ -733,6 +733,12 @@
                 "trabajo",
                 "personal"
               ]
+            },
+            "cuenta": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -744,7 +750,8 @@
             "consulta_busqueda",
             "ubicacion",
             "siguiente_paso",
-            "area"
+            "area",
+            "cuenta"
           ]
         }
       }
@@ -759,6 +766,10 @@
       "proyectos": [
         "Casa",
         "Trabajo"
+      ],
+      "cuentas": [
+        "Heineken",
+        "Decathlon"
       ],
       "areas": "trabajo = CREX (clientes, locales, propiedades, comisiones); personal = casa, salud, familia, trámites propios"
     },
@@ -800,7 +811,8 @@
         "primer_paso": "Abrir el proyecto y marcar 2 opciones que te interesen",
         "urgencia": "media"
       },
-      "area": "trabajo"
+      "area": "trabajo",
+      "cuenta": null
     }
   },
   "busqueda_opciones": {

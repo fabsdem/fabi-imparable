@@ -1,10 +1,13 @@
 'use client';
 import Link from 'next/link';
-import { Feather, FolderOpen, Loader2, Settings, WifiOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
+import { ChevronDown, Feather, FolderOpen, Loader2, Settings, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useDashboard } from '@/lib/dashboard/use-dashboard';
 import { BrainDrop } from './brain-drop';
+import { CuentasSection } from './cuentas';
 import { FocusBar, FocusProvider } from './focus';
 import { InboxSection } from './inbox';
 import { LowEnergyView } from './low-energy';
@@ -15,6 +18,24 @@ import { WaitingColumn } from './waiting';
 
 function fechaLarga(tz: string) {
   return new Intl.DateTimeFormat('es', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+}
+
+/** Sección que se abre con un toque y recuerda si la dejaste abierta. */
+function Plegable({ titulo, cuenta, resaltar = false, children }: { titulo: string; cuenta: number; resaltar?: boolean; children: React.ReactNode }) {
+  const key = `plegable:${titulo}`;
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(localStorage.getItem(key) === '1'); }, [key]);
+  function toggle() { const v = !open; setOpen(v); localStorage.setItem(key, v ? '1' : '0'); }
+  return (
+    <section className="rounded-xl border bg-card/40">
+      <button onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-left">
+        <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', !open && '-rotate-90')} />
+        <span className="font-medium">{titulo}</span>
+        <span className={cn('rounded-full px-2 text-xs tabular-nums', resaltar ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>{cuenta}</span>
+      </button>
+      {open && <div className="px-4 pb-4 [&>section>header]:hidden">{children}</div>}
+    </section>
+  );
 }
 
 export function Dashboard() {
@@ -38,7 +59,7 @@ export function Dashboard() {
   return (
     <FocusProvider>
       <FocusBar />
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 pb-16 pt-6">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pb-16 pt-6">
         <header className="flex items-center gap-3">
           <div className="min-w-0">
             <h1 className="text-sm font-semibold tracking-wide text-muted-foreground">FABI IMPARABLE</h1>
@@ -67,18 +88,29 @@ export function Dashboard() {
         {derived.lowEnergy ? (
           <LowEnergyView micro={derived.micro} onExit={() => setLowEnergy(false)} />
         ) : (
-          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <div className="flex min-w-0 flex-col gap-6">
-              <TodayColumn slots={derived.slots} hechas={derived.hechasHoy} defaultMinutes={s.focus_minutos_default} projects={data.projects} />
-              <BrainDrop projects={data.projects} />
-              <MatrixSection matriz={derived.matriz} projects={data.projects} hoyLleno={derived.hoyLleno} />
+          <>
+            <TodayColumn slots={derived.slots} hechas={derived.hechasHoy} defaultMinutes={s.focus_minutos_default} projects={data.projects} />
+            <BrainDrop projects={data.projects} />
+            <CuentasSection cuentas={derived.cuentas.cuentas} />
+
+            {/* Lo demás queda a un toque, para no saturar la pantalla */}
+            <div className="flex flex-col gap-2">
+              <Plegable titulo="Buzón" cuenta={data.inbox.length} resaltar={data.inbox.length > 0}>
+                <InboxSection items={data.inbox} vertical />
+              </Plegable>
+              <Plegable titulo="Esperando respuesta" cuenta={derived.esperando.length}>
+                <WaitingColumn tasks={derived.esperando} />
+              </Plegable>
+              {(derived.cuentas.sinCuenta.trabajo.length + derived.cuentas.sinCuenta.personal.length) > 0 && (
+                <Plegable titulo="Otros proyectos" cuenta={derived.cuentas.sinCuenta.trabajo.length + derived.cuentas.sinCuenta.personal.length}>
+                  <ProjectsPanel proyectos={derived.cuentas.sinCuenta} />
+                </Plegable>
+              )}
+              <Plegable titulo="Todo lo demás, ordenado (matriz)" cuenta={derived.backlog.length}>
+                <MatrixSection matriz={derived.matriz} projects={data.projects} hoyLleno={derived.hoyLleno} />
+              </Plegable>
             </div>
-            <aside className="flex min-w-0 flex-col gap-6">
-              <ProjectsPanel proyectos={derived.proyectos} />
-              <InboxSection items={data.inbox} vertical />
-              <WaitingColumn tasks={derived.esperando} />
-            </aside>
-          </div>
+          </>
         )}
       </div>
     </FocusProvider>

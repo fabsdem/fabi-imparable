@@ -3,7 +3,7 @@ import { supabaseBrowser } from '@/lib/supabase/browser';
 import { addDays, localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
 import { urgenciaDe } from '@/lib/matrix';
-import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project, type ProjectOption, type Template } from './types';
+import { ApiError, type Cuenta, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project, type ProjectOption, type Template } from './types';
 
 const sb = () => supabaseBrowser();
 
@@ -34,7 +34,7 @@ const locales = new Set<() => void>();
 const avisar = () => locales.forEach((l) => l());
 
 /** Métodos que solo leen: no disparan recarga. */
-const SOLO_LECTURA = new Set(['load', 'subscribe', 'getQr', 'syncWhatsApp', 'lastHistoryScan', 'loadProject', 'listTemplates', 'signOut']);
+const SOLO_LECTURA = new Set(['load', 'subscribe', 'getQr', 'getQrLinea', 'syncWhatsApp', 'lastHistoryScan', 'loadProject', 'listTemplates', 'signOut']);
 
 export function supabaseApi(): DashboardApi {
   const api = baseApi();
@@ -57,13 +57,15 @@ function baseApi(): DashboardApi {
       // Todo en una sola ronda: las hechas de "hoy" se filtran después con la zona horaria
       const desde = addDays(new Date().toISOString().slice(0, 10), -1);
 
-      const [settingsR, projects, tasks, done, inbox, hechas] = await Promise.all([
+      const [settingsR, projects, tasks, done, inbox, hechas, cuentas, opciones] = await Promise.all([
         sb().from('user_settings').select('*').single(),
         sb().from('projects').select('*').order('orden').order('nombre'),
         sb().from('tasks').select('*').in('estado', ['hoy', 'esperando', 'backlog']).order('created_at', { ascending: false }),
         sb().from('tasks').select('*').eq('estado', 'hecha').gte('hoy_fecha', desde),
         sb().from('incoming_messages').select('*').eq('estado', 'pendiente').order('prioridad').order('recibido_at', { ascending: false }),
         sb().from('tasks').select('project_id').eq('estado', 'hecha').not('project_id', 'is', null).limit(5000),
+        sb().from('cuentas').select('*').eq('archivado', false).order('orden').order('nombre'),
+        sb().from('project_opciones').select('*').neq('estado', 'descartado').order('numero'),
       ]);
       const hechasPorProyecto: Record<string, number> = {};
       for (const t of (check(hechas).data ?? []) as { project_id: string }[]) {
@@ -77,6 +79,9 @@ function baseApi(): DashboardApi {
         tasks: [...(check(tasks).data as DashTask[]), ...(check(done).data as DashTask[]).filter((t) => t.hoy_fecha === today)],
         inbox: check(inbox).data as InboxItem[],
         hechasPorProyecto,
+        // Si la migración 0009 aún no se corrió, la página funciona sin cuentas
+        cuentas: (cuentas.error ? [] : cuentas.data) as Cuenta[],
+        opciones: (opciones.error ? [] : opciones.data) as ProjectOption[],
       };
     },
 
@@ -88,6 +93,7 @@ function baseApi(): DashboardApi {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'incoming_messages' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'project_opciones' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'cuentas' }, onChange)
         .subscribe();
       locales.add(onChange);
       // Al volver a la app (cambiar de pestaña o desbloquear el celular) se recarga,
@@ -170,8 +176,29 @@ function baseApi(): DashboardApi {
       check(await sb().from('user_settings').update(patch).eq('user_id', auth.session!.user.id));
     },
 
-    async createProject(nombre, color, area) {
-      check(await sb().from('projects').insert({ nombre, color, area: area ?? 'personal' }));
+    async createProject(nombre, color, area, cuentaId) {
+      const r = check(await sb().from('projects').insert({
+        nombre, color, area: cuentaId ? 'trabajo' : area ?? 'personal', cuenta_id: cuentaId ?? null,
+      }).select('id').single());
+      return (r.data as { id: string }).id;
+    },
+
+    async createCuenta(nombre) {
+      const { data, error } = await sb().from('cuentas').insert({ nombre: nombre.trim() }).select('id').single();
+      if (error) throw new ApiError(error.code === '23505' ? 'Ya tienes una cuenta con ese nombre.' : error.message);
+      return data.id as string;
+    },
+
+    async updateCuenta(id, patch) {
+      check(await sb().from('cuentas').update(patch).eq('id', id));
+    },
+
+    async addCuentaTask(cuentaId, titulo) {
+      check(await sb().from('tasks').insert({ cuenta_id: cuentaId, tipo: 'accion_propia', estado: 'backlog', titulo, primer_paso: titulo, origen: 'dashboard', cuadrante: 'in' }));
+    },
+
+    async setOptionDisponible(id, disponible) {
+      check(await sb().from('project_opciones').update({ disponible, disponible_sugerido: null }).eq('id', id));
     },
 
     async updateProject(id, patch) {
@@ -182,8 +209,12 @@ function baseApi(): DashboardApi {
       return backend<{ qrBase64: string } | { connected: true }>('/api/whatsapp/qr');
     },
 
-    async syncWhatsApp() {
-      return backend<{ estado: UserSettings['wa_estado']; motivo: string | null }>('/api/whatsapp/status');
+    async syncWhatsApp(linea) {
+      return backend<{ estado: UserSettings['wa_estado']; motivo: string | null }>(`/api/whatsapp/status${linea === 'empresa' ? '?linea=empresa' : ''}`);
+    },
+
+    async getQrLinea(linea) {
+      return backend<{ qrBase64: string } | { connected: true }>(`/api/whatsapp/qr${linea === 'empresa' ? '?linea=empresa' : ''}`);
     },
 
     async scanHistory() {
@@ -195,20 +226,22 @@ function baseApi(): DashboardApi {
       return r.ultimo;
     },
 
-    async createProjectFromText(texto, buscar) {
-      return backend<{ projectId: string; mensaje: string }>('/api/proyectos', { method: 'POST', body: JSON.stringify({ action: 'create', texto, buscar }) });
+    async createProjectFromText(texto, buscar, cuentaId) {
+      return backend<{ projectId: string; mensaje: string }>('/api/proyectos', { method: 'POST', body: JSON.stringify({ action: 'create', texto, buscar, cuentaId: cuentaId ?? null }) });
     },
 
     async loadProject(id) {
-      const [p, o, t, h] = await Promise.all([
+      const [p, o, t, h, c] = await Promise.all([
         sb().from('projects').select('*').eq('id', id).single(),
         sb().from('project_opciones').select('*').eq('project_id', id).order('numero'),
         sb().from('tasks').select('*').eq('project_id', id).in('estado', ['hoy', 'backlog', 'esperando']).order('created_at'),
         sb().from('tasks').select('*').eq('project_id', id).eq('estado', 'hecha').order('completada_at', { ascending: false }).limit(20),
+        sb().from('cuentas').select('*').eq('archivado', false).order('orden'),
       ]);
       return {
         project: check(p).data as Project, opciones: check(o).data as ProjectOption[],
         tasks: [...(check(t).data as DashTask[]), ...(check(h).data as DashTask[])],
+        cuentas: (c.error ? [] : c.data) as Cuenta[],
       };
     },
 
@@ -226,8 +259,8 @@ function baseApi(): DashboardApi {
       check(await sb().from('project_opciones').update({ estado }).eq('id', id));
     },
 
-    async addProjectStep(projectId, titulo) {
-      check(await sb().from('tasks').insert({ project_id: projectId, tipo: 'accion_propia', estado: 'backlog', titulo, primer_paso: titulo, origen: 'dashboard' }));
+    async addProjectStep(projectId, titulo, etapa) {
+      check(await sb().from('tasks').insert({ project_id: projectId, tipo: 'accion_propia', estado: 'backlog', titulo, primer_paso: titulo, origen: 'dashboard', cuadrante: 'in', ...(etapa ? { etapa } : {}) }));
     },
 
     async listTemplates() {

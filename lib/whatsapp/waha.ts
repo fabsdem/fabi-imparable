@@ -104,12 +104,14 @@ export function parseWahaMessages(body: unknown): WaHistoryMessage[] {
     .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 }
 
-export function wahaClient(session: string): WhatsAppClient {
-  const base = env.wahaUrl;
-  const headers = { 'Content-Type': 'application/json', 'X-Api-Key': env.wahaKey };
+/** conn: otro servicio WAHA (ej. el del WhatsApp de la empresa). Si no se da, usa WAHA_API_URL. */
+export function wahaClient(session: string, conn?: { url: string; key: string }): WhatsAppClient {
+  const base = conn?.url ?? env.wahaUrl;
+  const key = conn?.key ?? env.wahaKey;
+  const headers = { 'Content-Type': 'application/json', 'X-Api-Key': key };
 
   async function media(url: string): Promise<Buffer> {
-    const res = await fetch(url, { headers: { 'X-Api-Key': env.wahaKey }, cache: 'no-store' });
+    const res = await fetch(url, { headers: { 'X-Api-Key': key }, cache: 'no-store' });
     if (!res.ok) throw new WhatsAppError(`WAHA media respondió ${res.status}`, res.status);
     return Buffer.from(await res.arrayBuffer());
   }

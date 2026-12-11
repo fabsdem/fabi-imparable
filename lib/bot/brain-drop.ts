@@ -9,7 +9,7 @@ import { localWeekday } from '@/lib/dates';
 import { CUADRANTE_CORTO, extractTags, matchProject, urgenciaDe } from '@/lib/matrix';
 import type { Cuadrante, UserCtx } from '@/lib/types';
 import { promoteToToday } from './db';
-import { activeProjects, type ProjRow } from './notes';
+import { activeCuentas, activeProjects, resolveTag, type ProjRow } from './notes';
 
 const db = () => supabaseAdmin();
 export const MAX_BRAIN_DROP = 15;
@@ -48,7 +48,7 @@ export async function handleBrainDrop(
   // Una sola etiqueta para todo el texto ("#crex" sola en una línea) o el proyecto elegido en la app
   const { tags } = extractTags(textoOriginal);
   let forced: ProjRow | null = opts.projectId ? projects.find((p) => p.id === opts.projectId) ?? null : null;
-  if (!forced && tags.length === 1 && /^\s*#\S+\s*$/m.test(textoOriginal)) forced = matchProject(tags[0], projects);
+  if (!forced && tags.length === 1 && /^\s*#\S+\s*$/m.test(textoOriginal)) forced = resolveTag(tags[0], projects, await activeCuentas(ctx)).project;
 
   const ai = await organizeBrainDrop({
     texto: textoOriginal.slice(0, 6000),
@@ -100,15 +100,17 @@ export async function moveLastTask(ctx: UserCtx, tag: string): Promise<string> {
   const taskId = ctx.settings.ultima_tarea_id;
   if (!taskId) return 'No tengo una tarea reciente para mover. Escribe la tarea con su etiqueta, ej. "#crex llamar a Luis".';
   const projects = await activeProjects(ctx);
+  const cuentas = await activeCuentas(ctx);
   const sin = /^(ninguno|ninguna|nada|sin proyecto)$/i.test(tag.trim());
-  const proyecto = sin ? null : matchProject(tag, projects);
-  if (!sin && !proyecto) {
-    const nombres = projects.slice(0, 8).map((p) => p.nombre).join(', ');
-    return `No encontré un proyecto parecido a "${tag}".${nombres ? ` Tienes: ${nombres}.` : ' Todavía no tienes proyectos.'}`;
+  const r = sin ? { project: null, cuenta: null } : resolveTag(tag, projects, cuentas);
+  if (!sin && !r.project && !r.cuenta) {
+    const nombres = [...cuentas, ...projects].slice(0, 10).map((p) => p.nombre).join(', ');
+    return `No encontré una cuenta o proyecto parecido a "${tag}".${nombres ? ` Tienes: ${nombres}.` : ''}`;
   }
-  const { data, error } = await db().from('tasks').update({ project_id: proyecto?.id ?? null })
+  const { data, error } = await db().from('tasks').update({ project_id: r.project?.id ?? null, cuenta_id: r.cuenta?.id ?? null })
     .eq('id', taskId).eq('user_id', ctx.userId).select('titulo').maybeSingle();
   if (error) throw error;
   if (!data) return 'Esa tarea ya no existe.';
-  return proyecto ? `Listo: "${data.titulo}" ahora está en 📁 ${proyecto.nombre}.` : `Listo: "${data.titulo}" quedó sin proyecto.`;
+  const destino = r.project?.nombre ?? r.cuenta?.nombre;
+  return destino ? `Listo: "${data.titulo}" ahora está en 📁 ${destino}.` : `Listo: "${data.titulo}" quedó sin proyecto.`;
 }

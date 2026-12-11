@@ -30,7 +30,9 @@ export async function POST(req: Request) {
   if (!ev) return NextResponse.json({ ok: true, resultado: 'evento_no_relevante' });
 
   try {
-    const resultado = await processEvent(ev);
+    // El WhatsApp de la empresa manda sus eventos a ...?linea=empresa
+    const linea = new URL(req.url).searchParams.get('linea') === 'empresa' ? 'empresa' : 'personal';
+    const resultado = await processEvent(ev, linea);
     return NextResponse.json({ ok: true, resultado });
   } catch (err) {
     // Fallo de infraestructura (p. ej. Supabase caído) antes de reclamar el mensaje:

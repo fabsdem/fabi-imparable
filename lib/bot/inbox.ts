@@ -1,3 +1,4 @@
+import { guessDisponible } from '@/lib/cuentas';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { draftReply } from '@/lib/ai/openai';
 import type { WaMessageEvent } from '@/lib/whatsapp';
@@ -15,9 +16,15 @@ export async function markFollowupReplied(ctx: UserCtx, ev: WaMessageEvent): Pro
     .eq('user_id', ctx.userId).eq('estado', 'esperando').in('contacto_jid', jids)
     .select('id');
   if (error) throw error;
-  // Si era una opción de un proyecto, queda marcada como "respondió"
+  // Si era un espacio de un proyecto, queda marcado como "respondió"
   await db().from('project_opciones').update({ respondio_at: new Date().toISOString() })
     .eq('user_id', ctx.userId).in('chat_jid', jids).is('respondio_at', null);
+  // Y se guarda lo que contestó el broker, con lo que parece decir de la disponibilidad (ella lo confirma)
+  if (ev.text) {
+    await db().from('project_opciones')
+      .update({ ultima_respuesta: ev.text.slice(0, 500), disponible_sugerido: guessDisponible(ev.text) })
+      .eq('user_id', ctx.userId).in('chat_jid', jids).eq('disponible', 'sin_confirmar');
+  }
   return data?.length ?? 0;
 }
 
@@ -75,6 +82,7 @@ export async function handleIncoming(
     prioridad: d.prioridad_buzon,
     sugerencia_tarea: d.sugerir_tarea,
     recibido_at: ev.timestamp.toISOString(),
+    wa_linea: ctx.linea ?? 'personal',
   }, { onConflict: 'user_id,wa_message_id', ignoreDuplicates: true }).select('id');
   if (error) throw error;
 

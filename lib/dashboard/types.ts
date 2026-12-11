@@ -1,4 +1,18 @@
-import type { Cuadrante, IncomingMessage, Task, UserSettings } from '@/lib/types';
+import type { Cuadrante, IncomingMessage, Linea, Task, UserSettings } from '@/lib/types';
+import type { Disponible } from '@/lib/cuentas';
+
+/** Una cuenta = un cliente (Heineken, Decathlon…). Migración 0009. */
+export interface Cuenta {
+  id: string;
+  nombre: string;
+  color: string;
+  notas: string | null;
+  archivado: boolean;
+  orden: number;
+  ultimo_movimiento_at: string;
+}
+
+export type Etapa = 'busqueda' | 'presentacion' | 'general';
 
 export type Area = 'trabajo' | 'personal';
 export type Importancia = 'alta' | 'media' | 'baja';
@@ -19,6 +33,7 @@ export interface Project {
   area?: Area;
   importancia?: Importancia;
   ultimo_movimiento_at?: string;
+  cuenta_id?: string | null;
 }
 
 export type OpcionEstado = 'por_contactar' | 'esperando' | 'interesa' | 'descartado';
@@ -37,6 +52,11 @@ export interface ProjectOption {
   estado: OpcionEstado;
   incoming_message_id: string | null;
   respondio_at: string | null;
+  // Migración 0009: disponibilidad que confirma el broker
+  disponible?: Disponible;
+  disponible_sugerido?: 'si' | 'no' | null;
+  ultima_respuesta?: string | null;
+  task_id?: string | null;
 }
 
 export interface ProjectDetail {
@@ -44,6 +64,7 @@ export interface ProjectDetail {
   opciones: ProjectOption[];
   /** Tareas del proyecto: abiertas (Hoy, Backlog y Esperando) y las últimas hechas */
   tasks: DashTask[];
+  cuentas?: Cuenta[];
 }
 
 export type DashTask = Task & {
@@ -54,6 +75,9 @@ export type DashTask = Task & {
   created_at: string;
   origen?: string;
   notas?: string | null;
+  cuenta_id?: string | null;
+  etapa?: Etapa;
+  wa_linea?: Linea;
 };
 
 export interface HistoryScan {
@@ -81,6 +105,9 @@ export interface DashboardData {
   inbox: InboxItem[];
   /** Cuántas tareas hechas tiene cada proyecto (para la barra de avance) */
   hechasPorProyecto: Record<string, number>;
+  cuentas: Cuenta[];
+  /** Espacios de todos los proyectos (menos los descartados), para los resúmenes de cada cuenta */
+  opciones: ProjectOption[];
 }
 
 /** Cambios de una tarea desde la matriz o la tabla del proyecto */
@@ -88,6 +115,7 @@ export interface TaskPatch {
   project_id?: string | null;
   cuadrante?: Cuadrante;
   fecha_limite?: string | null;
+  etapa?: Etapa;
   /** 'backlog' = por hacer · 'esperando' = depende de otra persona. Para Musts y Hecha usa promoteTask / completeTask. */
   estado?: 'backlog' | 'esperando';
 }
@@ -103,7 +131,7 @@ export type InboxAction =
 export type SettingsPatch = Partial<Pick<UserSettings,
   'display_name' | 'timezone' | 'morning_briefing_time' | 'briefing_activo' | 'tono_respuestas' | 'firma'
   | 'focus_minutos_default' | 'wa_provider' | 'wa_instance_name' | 'aprobar_por_whatsapp' | 'detectar_promesas'
-  | 'modo_baja_energia' | 'modo_baja_energia_fecha'>>;
+  | 'modo_baja_energia' | 'modo_baja_energia_fecha' | 'wa_empresa_instance'>>;
 
 /** Plantilla de preguntas para contactos nuevos (ej. "Local") */
 export interface Template { id: string; nombre: string; preguntas: string[] }
@@ -125,21 +153,26 @@ export interface DashboardApi {
   capture(text: string, image?: string, opts?: CaptureOptions): Promise<string>;
   updateTask(id: string, patch: TaskPatch): Promise<void>;
   updateSettings(patch: SettingsPatch): Promise<void>;
-  createProject(nombre: string, color: string, area?: Area): Promise<void>;
-  updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado' | 'area' | 'importancia'>>): Promise<void>;
+  createProject(nombre: string, color: string, area?: Area, cuentaId?: string | null): Promise<string>;
+  updateProject(id: string, patch: Partial<Pick<Project, 'nombre' | 'color' | 'archivado' | 'area' | 'importancia' | 'cuenta_id'>>): Promise<void>;
+  createCuenta(nombre: string): Promise<string>;
+  updateCuenta(id: string, patch: Partial<Pick<Cuenta, 'nombre' | 'color' | 'archivado' | 'notas'>>): Promise<void>;
+  addCuentaTask(cuentaId: string, titulo: string): Promise<void>;
+  setOptionDisponible(id: string, disponible: Disponible): Promise<void>;
   getQr(): Promise<{ qrBase64: string } | { connected: true }>;
   /** Consulta el estado real de WhatsApp en el puente y lo guarda */
-  syncWhatsApp(): Promise<{ estado: UserSettings['wa_estado']; motivo: string | null }>;
+  syncWhatsApp(linea?: Linea): Promise<{ estado: UserSettings['wa_estado']; motivo: string | null }>;
+  getQrLinea(linea: Linea): Promise<{ qrBase64: string } | { connected: true }>;
   /** Revisa el historial de WhatsApp (últimos 30 días) y crea pendientes no urgentes */
   scanHistory(): Promise<{ chatsRevisados: number; pendientesCreados: number }>;
   lastHistoryScan(): Promise<HistoryScan | null>;
   // Proyectos desde un mensaje
-  createProjectFromText(texto: string, buscar: boolean): Promise<{ projectId: string; mensaje: string }>;
+  createProjectFromText(texto: string, buscar: boolean, cuentaId?: string | null): Promise<{ projectId: string; mensaje: string }>;
   loadProject(id: string): Promise<ProjectDetail>;
   searchProject(id: string): Promise<string>;
   contactProjectOptions(id: string, numeros: number[]): Promise<string>;
   setOptionState(id: string, estado: OpcionEstado): Promise<void>;
-  addProjectStep(projectId: string, titulo: string): Promise<void>;
+  addProjectStep(projectId: string, titulo: string, etapa?: Etapa): Promise<void>;
   listTemplates(): Promise<Template[]>;
   saveTemplate(t: { id?: string; nombre: string; preguntas: string[] }): Promise<void>;
   deleteTemplate(id: string): Promise<void>;

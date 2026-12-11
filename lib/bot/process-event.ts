@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { transcribe } from '@/lib/ai/openai';
 import { sameJid, type WaEvent, type WaMessageEvent } from '@/lib/whatsapp';
-import type { UserCtx } from '@/lib/types';
+import type { Linea, UserCtx } from '@/lib/types';
 import { parseCommand } from './commands';
 import { claimMessage, loadCtxByInstance, setProcessedResult } from './db';
 import { startsWithBot } from './format';
@@ -22,14 +22,19 @@ export type ProcessResult =
 /** ¿Es el chat propio ("Mis Notas")? Compara contra JID y LID guardados y el dueño informado por el proveedor. */
 export function isSelfChat(ctx: UserCtx, ev: WaMessageEvent): boolean {
   if (!ev.fromMe) return false;
-  const own = [ctx.settings.wa_own_jid, ctx.settings.wa_own_lid, ev.ownerJid];
+  const s = ctx.settings;
+  const own = ctx.linea === 'empresa'
+    ? [s.wa_empresa_own_jid, s.wa_empresa_own_lid, ev.ownerJid]
+    : [s.wa_own_jid, s.wa_own_lid, ev.ownerJid];
   return own.some((o) => sameJid(o, ev.chatId) || sameJid(o, ev.chatAltId));
 }
 
 async function learnOwnJid(ctx: UserCtx, ev: WaEvent) {
   if (!ev.ownerJid) return;
   const isLid = ev.ownerJid.endsWith('@lid');
-  const field = isLid ? 'wa_own_lid' : 'wa_own_jid';
+  const field = ctx.linea === 'empresa'
+    ? (isLid ? 'wa_empresa_own_lid' : 'wa_empresa_own_jid')
+    : (isLid ? 'wa_own_lid' : 'wa_own_jid');
   if (ctx.settings[field]) return;
   await supabaseAdmin().from('user_settings').update({ [field]: ev.ownerJid }).eq('user_id', ctx.userId);
   ctx.settings[field] = ev.ownerJid;
@@ -43,13 +48,14 @@ async function textOf(ctx: UserCtx, ev: WaMessageEvent, ownNote: boolean): Promi
 }
 
 /** Punto de entrada del webhook ya autenticado. Nunca lanza: devuelve el resultado. */
-export async function processEvent(ev: WaEvent): Promise<ProcessResult> {
-  const ctx = await loadCtxByInstance(ev.provider, ev.instance);
+export async function processEvent(ev: WaEvent, linea: Linea = 'personal'): Promise<ProcessResult> {
+  const ctx = await loadCtxByInstance(ev.provider, ev.instance, linea);
   if (!ctx) return 'sin_usuario';
   await learnOwnJid(ctx, ev);
 
   if (ev.type === 'connection') {
-    await supabaseAdmin().from('user_settings').update({ wa_estado: ev.estado }).eq('user_id', ctx.userId);
+    const campo = linea === 'empresa' ? 'wa_empresa_estado' : 'wa_estado';
+    await supabaseAdmin().from('user_settings').update({ [campo]: ev.estado }).eq('user_id', ctx.userId);
     return 'conexion';
   }
 
@@ -65,6 +71,9 @@ export async function processEvent(ev: WaEvent): Promise<ProcessResult> {
   const self = isSelfChat(ctx, ev);
   try {
     if (ev.isGroup || ev.isStatusOrBroadcast) {
+      result = 'ignorado_filtro';
+    } else if (self && linea === 'empresa') {
+      // Tus notas van en el chat propio del WhatsApp personal; el de la empresa es para brokers
       result = 'ignorado_filtro';
     } else if (self) {
       // ---------- Flujo 1: Mis Notas ----------

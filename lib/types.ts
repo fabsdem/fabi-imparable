@@ -2,6 +2,8 @@ export type WaProviderName = 'evolution' | 'waha';
 export type TaskTipo = 'accion_propia' | 'seguimiento' | 'backlog';
 export type TaskEstado = 'backlog' | 'hoy' | 'esperando' | 'hecha' | 'descartada';
 export type Urgencia = 'baja' | 'media' | 'alta';
+/** Por qué WhatsApp: el personal (notas) o el de la empresa (brokers). Migración 0009. */
+export type Linea = 'personal' | 'empresa';
 
 export interface UserSettings {
   user_id: string;
@@ -27,6 +29,11 @@ export interface UserSettings {
   wa_own_jid: string | null;
   wa_own_lid: string | null;
   wa_estado: 'desconectado' | 'esperando_qr' | 'conectado';
+  // Migración 0009: WhatsApp de la empresa (segundo servicio WAHA)
+  wa_empresa_instance?: string | null;
+  wa_empresa_estado?: 'desconectado' | 'esperando_qr' | 'conectado';
+  wa_empresa_own_jid?: string | null;
+  wa_empresa_own_lid?: string | null;
   aprobar_por_whatsapp: boolean;
   detectar_promesas: boolean;
 }
@@ -78,6 +85,7 @@ export interface IncomingMessage {
   tipo_buzon?: 'respuesta' | 'contacto_nuevo';
   plantilla_preguntas?: string[] | null;
   project_opcion_id?: string | null;
+  wa_linea?: Linea;
 }
 
 /** Contexto de una usuaria durante el procesamiento de un evento. */
@@ -86,4 +94,6 @@ export interface UserCtx {
   settings: UserSettings;
   /** Fecha local de la usuaria (YYYY-MM-DD) */
   today: string;
+  /** WhatsApp por el que llegó el evento que se está procesando (por defecto, el personal) */
+  linea?: Linea;
 }

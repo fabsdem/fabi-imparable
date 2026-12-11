@@ -1,16 +1,17 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUp, Check, ExternalLink, Loader2, MessageSquarePlus, Phone, Plus, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Bell, Check, Copy, ExternalLink, Loader2, MessageSquarePlus, Phone, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
-import type { Area, DashTask, OpcionEstado, Project, ProjectDetail, ProjectOption } from '@/lib/dashboard/types';
+import type { Area, Cuenta, DashTask, OpcionEstado, Project, ProjectDetail, ProjectOption } from '@/lib/dashboard/types';
 import { daysSince, getApi } from '@/lib/dashboard/use-dashboard';
 import { CUADRANTES, CUADRANTE_CORTO, cuadranteDe, tagOf } from '@/lib/matrix';
+import { paraPresentacion, textoPresentacion, type Disponible } from '@/lib/cuentas';
 import type { Cuadrante } from '@/lib/types';
 import { ImportanceBadge } from '@/components/dashboard/projects-panel';
 
@@ -74,7 +75,9 @@ function TaskRow({ t, onChanged }: { t: DashTask; onChanged: () => void }) {
   );
 }
 
-function TasksTable({ tasks, projectId, tag, onChanged }: { tasks: DashTask[]; projectId: string; tag: string; onChanged: () => void }) {
+export function TasksTable({ tasks, onAdd, onChanged, hint, titulo = 'Tareas', placeholder = 'Agregar tarea (algo de menos de 5 minutos)' }: {
+  tasks: DashTask[]; onAdd: (titulo: string) => Promise<void>; onChanged: () => void; hint?: React.ReactNode; titulo?: string; placeholder?: string;
+}) {
   const [nueva, setNueva] = useState('');
   const [verHechas, setVerHechas] = useState(false);
   const abiertas = tasks.filter((t) => t.estado !== 'hecha')
@@ -84,13 +87,13 @@ function TasksTable({ tasks, projectId, tag, onChanged }: { tasks: DashTask[]; p
   async function agregar(e: React.FormEvent) {
     e.preventDefault();
     if (!nueva.trim()) return;
-    try { await getApi().addProjectStep(projectId, nueva.trim()); setNueva(''); onChanged(); } catch (err) { toast.error((err as Error).message); }
+    try { await onAdd(nueva.trim()); setNueva(''); onChanged(); } catch (err) { toast.error((err as Error).message); }
   }
 
   return (
     <section aria-labelledby="tareas-title" className="flex flex-col gap-2">
       <h2 id="tareas-title" className="text-lg font-semibold">
-        Tareas <span className="text-sm font-normal text-muted-foreground tabular-nums">{abiertas.length}{hechas.length > 0 && ` · ${hechas.length} hechas`}</span>
+        {titulo} <span className="text-sm font-normal text-muted-foreground tabular-nums">{abiertas.length}{hechas.length > 0 && ` · ${hechas.length} hechas`}</span>
       </h2>
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full min-w-[34rem] text-left">
@@ -111,7 +114,7 @@ function TasksTable({ tasks, projectId, tag, onChanged }: { tasks: DashTask[]; p
           </tbody>
         </table>
         <form onSubmit={agregar} className="flex gap-2 border-t p-2">
-          <Input value={nueva} onChange={(e) => setNueva(e.target.value)} placeholder="Agregar tarea (algo de menos de 5 minutos)" aria-label="Nueva tarea" maxLength={200} className="h-9 border-0 bg-transparent" />
+          <Input value={nueva} onChange={(e) => setNueva(e.target.value)} placeholder={placeholder} aria-label={`Nueva tarea: ${titulo}`} maxLength={200} className="h-9 border-0 bg-transparent" />
           <Button type="submit" size="sm" variant="secondary" disabled={!nueva.trim()}><Plus /> Agregar</Button>
         </form>
       </div>
@@ -120,10 +123,24 @@ function TasksTable({ tasks, projectId, tag, onChanged }: { tasks: DashTask[]; p
           {verHechas ? 'Ocultar hechas' : `Ver hechas (${hechas.length})`}
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">
-        En WhatsApp: escribe &quot;{tag} llamar a Luis&quot; para guardar una tarea aquí, o &quot;mover a {tag}&quot; justo después de guardarla.
-      </p>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </section>
+  );
+}
+
+function CuentaSelect({ p, cuentas }: { p: Project; cuentas: Cuenta[] }) {
+  if (!cuentas.length) return null;
+  async function change(id: string) {
+    try {
+      await getApi().updateProject(p.id, { cuenta_id: id || null, ...(id ? { area: 'trabajo' as const } : {}) });
+      toast(id ? `Ahora es de ${cuentas.find((c) => c.id === id)?.nombre}.` : 'Quedó sin cuenta.');
+    } catch (e) { toast.error((e as Error).message); }
+  }
+  return (
+    <NativeSelect value={p.cuenta_id ?? ''} onChange={(e) => change(e.target.value)} aria-label="Cuenta" className="h-7 w-auto px-2 text-xs">
+      <option value="">Sin cuenta</option>
+      {cuentas.map((c) => <option key={c.id} value={c.id}>Cuenta: {c.nombre}</option>)}
+    </NativeSelect>
   );
 }
 
@@ -148,9 +165,29 @@ const ESTADOS: { value: OpcionEstado; label: string }[] = [
 ];
 const ORDEN: Record<OpcionEstado, number> = { interesa: 0, esperando: 1, por_contactar: 2, descartado: 3 };
 
-function OptionRow({ o, projectId }: { o: ProjectOption; projectId: string }) {
+const DISPONIBLE: { value: Disponible; label: string }[] = [
+  { value: 'sin_confirmar', label: 'Disponible: sin confirmar' },
+  { value: 'si', label: 'Disponible: sí' },
+  { value: 'no', label: 'Disponible: no' },
+];
+
+function OptionRow({ o, projectId, espera }: { o: ProjectOption; projectId: string; espera?: DashTask | null }) {
   const [busy, setBusy] = useState(false);
   const api = getApi();
+  const dias = espera && !o.respondio_at ? daysSince(espera.esperando_desde) : null;
+
+  async function disponible(v: Disponible) {
+    try { await api.setOptionDisponible(o.id, v); toast(v === 'si' ? 'Marcado como disponible.' : v === 'no' ? 'Marcado como no disponible.' : 'Sin confirmar.'); }
+    catch (e) { toast.error((e as Error).message); }
+  }
+  async function recordar() {
+    if (!espera) return;
+    const texto = espera.recordatorio_borrador ?? 'Hola, ¿me confirmas si el espacio sigue disponible? ¡Gracias!';
+    setBusy(true);
+    try { await api.remind(espera.id, texto); toast.success(`Recordatorio enviado a ${o.contacto_nombre ?? 'el broker'}.`); }
+    catch (e) { toast.error((e as Error).message); }
+    finally { setBusy(false); }
+  }
 
   async function preparar() {
     setBusy(true);
@@ -174,12 +211,26 @@ function OptionRow({ o, projectId }: { o: ProjectOption; projectId: string }) {
             {o.telefono && <span className="inline-flex items-center gap-1"><Phone className="size-3" /> {o.telefono}</span>}
             {o.fuente === 'foto' && <Badge variant="outline">de una foto</Badge>}
             {o.respondio_at && <Badge>Respondió</Badge>}
+            {dias !== null && o.estado === 'esperando' && (
+              <span className={cn(dias >= 3 && 'text-warning')}>⏳ {dias === 0 ? 'esperando desde hoy' : `${dias} d esperando`}</span>
+            )}
             {o.url && (
               <a href={o.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
                 Ver anuncio <ExternalLink className="size-3" />
               </a>
             )}
           </div>
+          {o.ultima_respuesta && (
+            <p className="mt-1.5 rounded-md bg-muted/50 px-2 py-1 text-xs">💬 &quot;{o.ultima_respuesta}&quot;</p>
+          )}
+          {o.disponible_sugerido && o.disponible === 'sin_confirmar' && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted-foreground">Parece decir: {o.disponible_sugerido === 'si' ? 'sí está disponible' : 'ya no está disponible'}.</span>
+              <Button size="sm" variant="secondary" className="h-6 px-2 text-xs" onClick={() => disponible(o.disponible_sugerido!)}>
+                <Check /> Confirmar
+              </Button>
+            </div>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 pl-7">
@@ -187,6 +238,16 @@ function OptionRow({ o, projectId }: { o: ProjectOption; projectId: string }) {
           onChange={(e) => api.setOptionState(o.id, e.target.value as OpcionEstado).catch((err) => toast.error(err.message))}>
           {ESTADOS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </NativeSelect>
+        <NativeSelect value={o.disponible ?? 'sin_confirmar'} aria-label={`Disponibilidad de la opción ${o.numero}`}
+          className={cn('h-8 w-auto', o.disponible === 'si' && 'text-primary', o.disponible === 'no' && 'text-muted-foreground')}
+          onChange={(e) => disponible(e.target.value as Disponible)}>
+          {DISPONIBLE.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </NativeSelect>
+        {espera && !o.respondio_at && o.estado === 'esperando' && (
+          <Button size="sm" variant="ghost" onClick={recordar} disabled={busy} title={espera.recordatorio_borrador ?? ''}>
+            <Bell /> Recordar
+          </Button>
+        )}
         {o.telefono && !o.incoming_message_id && o.estado !== 'descartado' && (
           <Button size="sm" variant="secondary" onClick={preparar} disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <MessageSquarePlus />} Preparar mensaje
@@ -221,6 +282,10 @@ export function ProjectDetailPage({ id }: { id: string }) {
   if (!d) return <div className="flex h-dvh items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
 
   const { project: p, opciones, tasks } = d;
+  const cuenta = d.cuentas?.find((c) => c.id === p.cuenta_id) ?? null;
+  const esperaPorTarea = new Map(tasks.filter((t) => t.estado === 'esperando').map((t) => [t.id, t]));
+  const presentacion = paraPresentacion(opciones);
+  const tareasPresentacion = tasks.filter((t) => t.etapa === 'presentacion');
   // Un solo siguiente paso visible: lo que está en Musts primero, luego lo urgente e importante
   const rango: Record<Cuadrante, number> = { ui: 0, in: 1, un: 2, nn: 3 };
   const pasos = tasks.filter((t) => t.estado === 'hoy' || t.estado === 'backlog')
@@ -230,7 +295,12 @@ export function ProjectDetailPage({ id }: { id: string }) {
   const visibles = opciones.filter((o) => o.estado !== 'descartado').sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || a.numero - b.numero);
   const descartadas = opciones.filter((o) => o.estado === 'descartado');
   // Opciones solo para proyectos de búsqueda (ej. locales); los demás ven solo sus tareas
-  const conOpciones = opciones.length > 0 || !!p.ultima_busqueda_at || !!p.plantilla_nombre;
+  const conOpciones = opciones.length > 0 || !!p.ultima_busqueda_at || !!p.plantilla_nombre || !!p.cuenta_id;
+
+  async function copiarPresentacion() {
+    await navigator.clipboard.writeText(textoPresentacion(cuenta?.nombre ?? null, p.nombre, presentacion));
+    toast('Lista copiada. Pégala en tu presentación.');
+  }
 
   async function buscar() {
     setBuscando(true);
@@ -262,15 +332,17 @@ export function ProjectDetailPage({ id }: { id: string }) {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 pb-24 pt-6">
       <header className="flex items-start gap-2">
-        <Button asChild size="icon" variant="ghost" aria-label="Volver"><Link href="/proyectos"><ArrowLeft /></Link></Button>
+        <Button asChild size="icon" variant="ghost" aria-label="Volver"><Link href={cuenta ? `/cuentas/${cuenta.id}` : '/'}><ArrowLeft /></Link></Button>
         <div className="min-w-0">
+          {cuenta && <Link href={`/cuentas/${cuenta.id}`} className="text-xs font-semibold uppercase tracking-wider text-primary hover:underline">{cuenta.nombre}</Link>}
           <h1 className="flex items-center gap-2 text-xl font-semibold">
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} /> {p.nombre}
           </h1>
           {p.resumen && <p className="text-sm text-muted-foreground">{p.resumen}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <ImportanceBadge id={p.id} importancia={p.importancia ?? 'media'} />
-            <AreaSelect p={p} />
+            <CuentaSelect p={p} cuentas={d.cuentas ?? []} />
+            {!p.cuenta_id && <AreaSelect p={p} />}
             {p.ultimo_movimiento_at && (
               <span className={cn('text-xs', daysSince(p.ultimo_movimiento_at) >= 7 ? 'text-warning' : 'text-muted-foreground')}>
                 Último movimiento: {daysSince(p.ultimo_movimiento_at) === 0 ? 'hoy' : `hace ${daysSince(p.ultimo_movimiento_at)} d`}
@@ -316,7 +388,6 @@ export function ProjectDetailPage({ id }: { id: string }) {
         )}
       </section>
 
-      <TasksTable tasks={tasks} projectId={id} tag={tagOf(p.nombre)} onChanged={load} />
 
       {!conOpciones ? (
         <Button size="sm" variant="ghost" className="self-start text-muted-foreground" onClick={buscar} disabled={buscando}>
@@ -326,7 +397,7 @@ export function ProjectDetailPage({ id }: { id: string }) {
       <section aria-labelledby="opciones-title" className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h2 id="opciones-title" className="text-lg font-semibold">
-            Opciones {opciones.length > 0 && <span className="text-sm font-normal text-muted-foreground tabular-nums">{visibles.length}</span>}
+            Búsqueda de espacios {opciones.length > 0 && <span className="text-sm font-normal text-muted-foreground tabular-nums">{visibles.length}</span>}
           </h2>
           <Button size="sm" variant="secondary" onClick={buscar} disabled={buscando}>
             {buscando ? <Loader2 className="animate-spin" /> : <Search />} {buscando ? 'Buscando… (hasta 1 min)' : 'Buscar opciones'}
@@ -338,7 +409,7 @@ export function ProjectDetailPage({ id }: { id: string }) {
           </p>
         ) : (
           <ul className="flex flex-col divide-y rounded-xl border bg-card">
-            {visibles.map((o) => <OptionRow key={o.id} o={o} projectId={id} />)}
+            {visibles.map((o) => <OptionRow key={o.id} o={o} projectId={id} espera={o.task_id ? esperaPorTarea.get(o.task_id) : null} />)}
           </ul>
         )}
         {descartadas.length > 0 && (
@@ -358,6 +429,41 @@ export function ProjectDetailPage({ id }: { id: string }) {
         </p>
       </section>
       )}
+
+      {conOpciones && (
+        <section aria-labelledby="pres-title" className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="pres-title" className="text-lg font-semibold">
+              Presentación{cuenta ? ` para ${cuenta.nombre}` : ''} <span className="text-sm font-normal text-muted-foreground tabular-nums">{presentacion.length}</span>
+            </h2>
+            {presentacion.length > 0 && <Button size="sm" variant="secondary" onClick={copiarPresentacion}><Copy /> Copiar lista</Button>}
+          </div>
+          {presentacion.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aquí aparecen solos los espacios que marques como &quot;Interesa&quot; y que el broker confirmó como disponibles.</p>
+          ) : (
+            <ul className="flex flex-col divide-y rounded-xl border bg-card">
+              {presentacion.map((o) => (
+                <li key={o.id} className="px-4 py-2.5 text-sm">
+                  <span className="font-medium">{o.titulo}</span>
+                  {o.precio && <span className="text-muted-foreground"> · {o.precio}</span>}
+                  {o.contacto_nombre && <span className="block text-xs text-muted-foreground">Broker: {o.contacto_nombre}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <TasksTable
+            titulo="Tareas de la presentación" tasks={tareasPresentacion} onChanged={load}
+            onAdd={(titulo) => api.addProjectStep(id, titulo, 'presentacion')}
+            placeholder="Ej.: Armar la presentación · Mandarla · Pedir comentarios"
+          />
+        </section>
+      )}
+
+      <TasksTable
+        tasks={tasks.filter((t) => t.etapa !== 'presentacion')} onChanged={load}
+        onAdd={(titulo) => api.addProjectStep(id, titulo)}
+        hint={<>En WhatsApp: escribe &quot;{tagOf(p.nombre)} llamar a Luis&quot; para guardar una tarea aquí, o &quot;mover a {tagOf(p.nombre)}&quot; justo después de guardarla.</>}
+      />
 
       {p.origen_texto && (
         <details className="text-sm text-muted-foreground">

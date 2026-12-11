@@ -86,6 +86,15 @@ Reenvía a tu chat propio un mensaje (ej. un cliente que busca local) y escribe 
 - **WhatsApp:** `#crex pagar comisión` guarda en ese proyecto; `mover a #casa` mueve la última tarea. El resumen de la mañana avisa si un proyecto de importancia alta lleva 7+ días quieto.
 - **Código:** `lib/matrix.ts`, `lib/bot/brain-drop.ts`, `components/dashboard/{brain-drop,matrix,projects-panel}.tsx`, migración `0008_matriz_y_proyectos.sql`.
 
+### Cuentas (clientes) y WhatsApp de la empresa
+- **Inicio:** Musts → Brain Drop → **Mis cuentas** (cada cliente con sus proyectos, último movimiento y brokers que no han contestado). Buzón, Esperando respuesta, otros proyectos y la matriz quedan abajo, plegables.
+- **Cuenta → proyectos → tareas.** Página `/cuentas/[id]`: proyectos de la cuenta, nuevo proyecto (por nombre o pegando un mensaje) y tareas de la cuenta.
+- **Proyecto:** Siguiente paso → **Búsqueda de espacios** (cada opción con su broker, si está disponible, su última respuesta y días esperando) → **Presentación** (solo opciones "Interesa" **y** confirmadas disponibles; "Copiar lista").
+- **Disponibilidad:** cuando un broker contesta, la app sugiere sí/no ("Parece decir… Confirmar"); tú confirmas.
+- **Dos WhatsApp:** el personal para notas y el bot; el de la empresa (2º WAHA, `?linea=empresa`) para escribir a brokers y contactos nuevos.
+- **WhatsApp:** `#heineken tarea` guarda en la cuenta (o en su único proyecto).
+- **Código:** `lib/cuentas.ts`, `components/dashboard/cuentas.tsx`, `components/cuentas/`, `app/cuentas/[id]/`, migración `0009_cuentas.sql`.
+
 ## Etapa 2: backend
 
 ## Estructura
@@ -106,7 +115,8 @@ supabase/migrations/0005_historial.sql   Revisión del historial: anti-duplicado
 supabase/migrations/0006_contactar.sql   Plantillas de preguntas y primeros mensajes a contactos nuevos
 supabase/migrations/0007_proyectos.sql   Proyectos desde un mensaje: ficha, opciones y última nota
 supabase/migrations/0008_matriz_y_proyectos.sql   Matriz urgente/importante, Trabajo/Personal, importancia y último movimiento
-tests/             90 pruebas (vitest)
+supabase/migrations/0009_cuentas.sql   Cuentas, etapas de proyecto, disponibilidad de opciones y WhatsApp de la empresa
+tests/             108 pruebas (vitest)
 app/api/capture/route.ts             Captura rápida desde el dashboard
 app/api/whatsapp/qr/route.ts         QR para Ajustes
 ```

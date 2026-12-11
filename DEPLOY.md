@@ -64,6 +64,7 @@ Recomiendo **WAHA con el motor NOWEB**: es una sola pieza, gasta menos memoria y
    6. `supabase/migrations/0006_contactar.sql` (contactar a un número desde una foto, con plantillas de preguntas)
    7. `supabase/migrations/0007_proyectos.sql` (proyectos desde un mensaje, con búsqueda de opciones)
    8. `supabase/migrations/0008_matriz_y_proyectos.sql` (página principal: matriz urgente/importante y proyectos Trabajo/Personal)
+   9. `supabase/migrations/0009_cuentas.sql` (cuentas/clientes, búsqueda de espacios con estatus de brokers, presentación y WhatsApp de la empresa)
 
    > Si ya corriste algunas, sigue desde la que te falta. No hay que repetir nada.
 
@@ -109,6 +110,20 @@ Recomiendo **WAHA con el motor NOWEB**: es una sola pieza, gasta menos memoria y
 Anota para Vercel: `WAHA_API_URL` = URL del punto 2, `WAHA_API_KEY`. Nombre de la sesión: `default`.
 
 > **Render en vez de Railway:** funciona igual (Web Service → imagen Docker, disco persistente en `/local`), pero usa un plan pago: el plan gratis apaga el servicio cuando no recibe tráfico y se perderían mensajes.
+
+### 3A.bis · Segundo número (WhatsApp de la empresa), opcional
+
+WAHA gratis solo maneja **un** número por servicio. Para el de la empresa crea **otro** servicio igual en el mismo proyecto de Railway:
+
+1. **+ New → Docker Image** → `devlikeapro/waha`. Mismas variables que el primero (`WHATSAPP_DEFAULT_ENGINE=NOWEB`, `WAHA_API_KEY`, etc.). Puedes usar la misma clave o una nueva.
+2. Agrégale **su propio volumen** en `/local` (no compartas el del primero).
+3. **Settings → Networking → Generate Domain** (puerto 3000).
+4. En el dashboard de este WAHA crea la sesión `default` con **NOWEB** y el webhook apuntando a
+   `https://TU-APP.vercel.app/api/webhook/whatsapp?linea=empresa` (mismo secreto que el primero).
+5. En Vercel agrega `WAHA_EMPRESA_API_URL` = el dominio del punto 3 y, si usaste otra clave, `WAHA_EMPRESA_API_KEY`. Redeploy.
+6. En la app: **Ajustes → WhatsApp de la empresa** → nombre de sesión `default` → Guardar → escanea el QR con el teléfono de la empresa.
+
+Con esto, los mensajes a brokers y contactos nuevos salen por el número de la empresa; tus notas y el bot siguen en el personal.
 
 ## Paso 3B · Puente con Evolution API en Railway (alternativa)
 
@@ -239,4 +254,5 @@ Si en la prueba 9 vieras mensajes 🤖 repitiéndose, **apaga el webhook** (borr
 | `WHATSAPP_WEBHOOK_SECRET` | Lo generas tú | Vercel **y** el puente (cabecera Authorization) |
 | `CRON_SECRET` | Lo generas tú | Vercel **y** Vault de Supabase |
 | `WAHA_API_URL` / `WAHA_API_KEY` | Railway (WAHA) | Vercel **y** Railway |
+| `WAHA_EMPRESA_API_URL` / `WAHA_EMPRESA_API_KEY` (opcional) | Railway (2º WAHA, número de la empresa) | Vercel |
 | `EVOLUTION_API_URL` / `EVOLUTION_API_KEY` | Railway (Evolution) | Vercel |

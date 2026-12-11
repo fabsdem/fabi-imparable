@@ -98,6 +98,7 @@ export const ProyectoSchema = z.object({
   ubicacion: z.object({ ciudad: z.string().nullable(), region: z.string().nullable(), pais: z.string().nullable() }).nullable(),
   siguiente_paso: z.object({ titulo: z.string().min(1), primer_paso: z.string().min(1), urgencia: z.enum(['baja', 'media', 'alta']) }),
   area: z.enum(['trabajo', 'personal']).optional(),
+  cuenta: z.string().nullable().optional(),
 });
 export type Proyecto = z.infer<typeof ProyectoSchema>;
 
@@ -240,6 +241,7 @@ export interface ProyectoInput {
   zona_horaria: string;
   plantillas: string[];
   proyectos: string[];
+  cuentas: string[];
   areas: string;
 }
 export const projectFromMessage = (input: ProyectoInput) =>

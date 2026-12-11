@@ -26,8 +26,10 @@ export async function sendInboxReply(ctx: UserCtx, incomingId: string, text: str
   if (!claimed) return { ok: false, status: 409, error: 'Este mensaje ya no está pendiente.' };
 
   const msg = claimed as IncomingMessage;
+  // Lo que se detecte al responder (promesas, esperas) queda en el mismo WhatsApp del chat
+  ctx = { ...ctx, linea: msg.wa_linea ?? 'personal' };
   try {
-    const messageId = await sendAsUser(ctx, msg.chat_jid, text);
+    const messageId = await sendAsUser(ctx, msg.chat_jid, text, msg.wa_linea ?? 'personal');
     await db().from('incoming_messages')
       .update({ enviado_message_id: messageId, enviado_at: new Date().toISOString(), error_detalle: null })
       .eq('id', incomingId);
@@ -76,6 +78,7 @@ async function startContactFollowup(ctx: UserCtx, msg: IncomingMessage) {
         urgencia: 'media',
         contacto_nombre: nombre,
         contacto_jid: msg.chat_jid,
+        wa_linea: msg.wa_linea ?? 'personal',
         esperando_desde: new Date().toISOString(),
         recordatorio_borrador: `Hola, te escribí${tema}. ¿Me ayudas con la información cuando puedas? ¡Gracias!`,
         origen: 'contacto_nuevo',

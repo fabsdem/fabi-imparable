@@ -1,11 +1,33 @@
 import { whatsappClient } from '@/lib/whatsapp';
-import type { UserCtx } from '@/lib/types';
+import { wahaClient } from '@/lib/whatsapp/waha';
+import { env } from '@/lib/env';
+import type { Linea, UserCtx, UserSettings } from '@/lib/types';
 import { claimMessage } from './db';
 import { botText } from './format';
 
+/** ¿Está configurado el WhatsApp de la empresa? (sesión guardada en Ajustes + WAHA_EMPRESA_API_URL en Vercel) */
+export function empresaConfigurada(s: Pick<UserSettings, 'wa_empresa_instance'>): boolean {
+  return !!s.wa_empresa_instance && !!env.wahaEmpresaUrl;
+}
+
+/** Cliente del WhatsApp indicado: el personal (el de siempre) o el de la empresa. */
+export function lineClient(s: UserSettings, linea: Linea = 'personal') {
+  if (linea === 'empresa') {
+    if (!empresaConfigurada(s)) throw new Error('El WhatsApp de la empresa no está configurado');
+    return wahaClient(s.wa_empresa_instance!, { url: env.wahaEmpresaUrl!, key: env.wahaEmpresaKey });
+  }
+  if (!s.wa_instance_name) throw new Error('La usuaria no tiene instancia de WhatsApp configurada');
+  return whatsappClient(s.wa_provider, s.wa_instance_name);
+}
+
+/** Para contactar brokers y números nuevos: la empresa si está conectada; si no, el personal. */
+export function lineaParaContactos(s: UserSettings): Linea {
+  return empresaConfigurada(s) && s.wa_empresa_estado === 'conectado' ? 'empresa' : 'personal';
+}
+
+/** Cliente del WhatsApp por el que llegó el evento actual (para bajar audios y fotos). */
 function client(ctx: UserCtx) {
-  if (!ctx.settings.wa_instance_name) throw new Error('La usuaria no tiene instancia de WhatsApp configurada');
-  return whatsappClient(ctx.settings.wa_provider, ctx.settings.wa_instance_name);
+  return lineClient(ctx.settings, ctx.linea ?? 'personal');
 }
 
 /** Chat propio ("Mis Notas"): preferimos el JID de teléfono; si no, el @lid. */
@@ -20,7 +42,8 @@ export function ownChatId(ctx: UserCtx): string {
  * como saliente_bot (capa 3 contra bucles).
  */
 export async function sendBot(ctx: UserCtx, text: string, chatId = ownChatId(ctx)): Promise<string> {
-  const { messageId } = await client(ctx).sendText(chatId, botText(text));
+  // El bot siempre te escribe en tu chat propio del WhatsApp personal
+  const { messageId } = await lineClient(ctx.settings, 'personal').sendText(chatId, botText(text));
   await claimMessage(ctx, messageId, ctx.settings.wa_provider, 'saliente_bot', 'enviado');
   return messageId;
 }
@@ -29,8 +52,8 @@ export async function sendBot(ctx: UserCtx, text: string, chatId = ownChatId(ctx
  * Envía un mensaje A NOMBRE DE FABI a un tercero (respuesta aprobada o recordatorio).
  * Sin 🤖, pero también se registra para que su eco no se procese.
  */
-export async function sendAsUser(ctx: UserCtx, chatId: string, text: string): Promise<string> {
-  const { messageId } = await client(ctx).sendText(chatId, text.trim());
+export async function sendAsUser(ctx: UserCtx, chatId: string, text: string, linea: Linea = 'personal'): Promise<string> {
+  const { messageId } = await lineClient(ctx.settings, linea).sendText(chatId, text.trim());
   await claimMessage(ctx, messageId, ctx.settings.wa_provider, 'saliente_bot', 'enviado');
   return messageId;
 }
@@ -43,6 +66,6 @@ export async function downloadImage(ctx: UserCtx, ev: Parameters<ReturnType<type
   return client(ctx).downloadImage(ev);
 }
 
-export async function checkNumber(ctx: UserCtx, phoneDigits: string) {
-  return client(ctx).checkNumber(phoneDigits);
+export async function checkNumber(ctx: UserCtx, phoneDigits: string, linea: Linea = 'personal') {
+  return lineClient(ctx.settings, linea).checkNumber(phoneDigits);
 }
