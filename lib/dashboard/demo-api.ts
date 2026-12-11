@@ -3,7 +3,7 @@
 import { addDays, localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
 import { urgenciaDe } from '@/lib/matrix';
-import type { DashboardApi, DashboardData, DashTask, InboxItem, Project, ProjectOption, Template } from './types';
+import type { Cuenta, DashboardApi, DashboardData, DashTask, InboxItem, Project, ProjectOption, Template } from './types';
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const today = localDate(tz);
@@ -17,14 +17,28 @@ const settings: UserSettings = {
   wa_estado: 'conectado', aprobar_por_whatsapp: true, detectar_promesas: true,
 };
 
+const cuentas: Cuenta[] = [
+  { id: 'c1', nombre: 'Heineken', color: '#7dd3c0', notas: null, archivado: false, orden: 0, ultimo_movimiento_at: ago(0, 2) },
+  { id: 'c2', nombre: 'Decathlon', color: '#93c5fd', notas: null, archivado: false, orden: 1, ultimo_movimiento_at: ago(3) },
+  { id: 'c3', nombre: 'Mercado Libre', color: '#fcd34d', notas: null, archivado: false, orden: 2, ultimo_movimiento_at: ago(1) },
+  { id: 'c4', nombre: 'Ecobbic (Alondra)', color: '#c4b5fd', notas: null, archivado: false, orden: 3, ultimo_movimiento_at: ago(9) },
+  { id: 'c5', nombre: 'Lalur', color: '#fda4af', notas: null, archivado: false, orden: 4, ultimo_movimiento_at: ago(2) },
+  { id: 'c6', nombre: 'Bruno', color: '#a1a1aa', notas: null, archivado: false, orden: 5, ultimo_movimiento_at: ago(5) },
+];
+
 const projects: Project[] = [
   {
     id: 'p4', nombre: 'Local para cafetería de Ana', color: '#7dd3c0', archivado: false, orden: -1,
     resumen: 'Local de unos 80 m2 en el centro de Cancún para la cafetería de Ana, hasta $25,000 al mes.',
     ficha: [{ campo: 'Zona', valor: 'Centro de Cancún' }, { campo: 'Tamaño', valor: 'Unos 80 m2' }, { campo: 'Presupuesto', valor: 'Hasta $25,000/mes' }, { campo: 'Para cuándo', valor: 'Enero' }],
     plantilla_nombre: 'Local', origen_texto: 'Hola Fabi! Ando buscando un local para mi cafetería, unos 80 m2 en el centro, que no pase de 25 mil al mes. Lo ocupo para enero 🙏',
-    ultima_busqueda_at: new Date().toISOString(), area: 'trabajo', importancia: 'alta', ultimo_movimiento_at: ago(0, 2),
+    ultima_busqueda_at: new Date().toISOString(), area: 'trabajo', importancia: 'alta', ultimo_movimiento_at: ago(0, 2), cuenta_id: 'c5',
   },
+  { id: 'p6', nombre: 'Bodega Norte 2,000 m2', color: '#7dd3c0', archivado: false, orden: 4, area: 'trabajo', importancia: 'alta', ultimo_movimiento_at: ago(0, 2), cuenta_id: 'c1', plantilla_nombre: 'Broker',
+    resumen: 'Bodega de 2,000 m2 cerca del aeropuerto para centro de distribución.', ficha: [{ campo: 'Tamaño', valor: '2,000 m2' }, { campo: 'Zona', valor: 'Cerca del aeropuerto' }, { campo: 'Para cuándo', valor: 'Marzo' }] },
+  { id: 'p7', nombre: 'Oficinas regionales', color: '#7dd3c0', archivado: false, orden: 5, area: 'trabajo', importancia: 'media', ultimo_movimiento_at: ago(2), cuenta_id: 'c1' },
+  { id: 'p8', nombre: 'Tienda en Plaza Cancún', color: '#93c5fd', archivado: false, orden: 6, area: 'trabajo', importancia: 'alta', ultimo_movimiento_at: ago(3), cuenta_id: 'c2', plantilla_nombre: 'Broker' },
+  { id: 'p9', nombre: 'Cross-dock Mérida', color: '#fcd34d', archivado: false, orden: 7, area: 'trabajo', importancia: 'media', ultimo_movimiento_at: ago(1), cuenta_id: 'c3', plantilla_nombre: 'Broker' },
   { id: 'p5', nombre: 'Propuesta Grupo Mar', color: '#93c5fd', archivado: false, orden: 3, area: 'trabajo', importancia: 'alta', ultimo_movimiento_at: ago(3) },
   { id: 'p2', nombre: 'Newsletter CREX', color: '#fcd34d', archivado: false, orden: 1, area: 'trabajo', importancia: 'media', ultimo_movimiento_at: ago(6) },
   { id: 'p3', nombre: 'Salud', color: '#c4b5fd', archivado: false, orden: 2, area: 'personal', importancia: 'alta', ultimo_movimiento_at: ago(1) },
@@ -43,6 +57,13 @@ function task(p: Partial<DashTask>): DashTask {
 }
 
 const tasks: DashTask[] = [
+  task({ titulo: 'Revisar respuestas de brokers de la bodega', primer_paso: 'Abrir el proyecto y leer las 2 respuestas', project_id: 'p6', cuadrante: 'ui', etapa: 'busqueda' }),
+  task({ titulo: 'Armar la presentación de bodegas', primer_paso: 'Abrir la plantilla de presentación de CREX', project_id: 'p6', cuadrante: 'in', etapa: 'presentacion' }),
+  task({ tipo: 'seguimiento', estado: 'esperando', titulo: 'Esperar respuesta de Inmobiliaria Norte', contacto_nombre: 'Inmobiliaria Norte', contacto_jid: '1@c.us', esperando_desde: ago(4), recordatorio_borrador: 'Hola, ¿me confirmas si la bodega sigue disponible?', project_id: 'p6', etapa: 'busqueda' }),
+  task({ titulo: 'Pedir planos de las oficinas', primer_paso: 'Escribirle a Luis por los planos', project_id: 'p7', cuadrante: 'in' }),
+  task({ titulo: 'Elegir 3 locales para Decathlon', primer_paso: 'Abrir el proyecto y marcar 3 que interesan', project_id: 'p8', cuadrante: 'ui' }),
+  task({ titulo: 'Mandar ficha de bodegas a Alondra', primer_paso: 'Abrir el chat de Alondra', cuenta_id: 'c4', cuadrante: 'in' }),
+  task({ titulo: 'Agendar visita con Lalur', primer_paso: 'Escribir a Lalur 2 horarios', cuenta_id: 'c5', cuadrante: 'in' }),
   task({ titulo: 'Revisar las opciones de locales', primer_paso: 'Abrir el proyecto y marcar 2 opciones que te interesen', project_id: 'p4', origen: 'proyecto', cuadrante: 'ui' }),
   task({ titulo: 'Pagar el impuesto predial', primer_paso: 'Abrir la app del banco y buscar el recibo del predial', urgencia: 'alta', estado: 'hoy', hoy_fecha: today, hoy_slot: 1, project_id: 'p1', fecha_limite: addDays(today, 1), es_micro: true, cuadrante: 'ui' }),
   task({ titulo: 'Enviar la presentación a Mark', primer_paso: 'Abrir la carpeta Presentaciones y adjuntar el archivo al chat', estado: 'hecha', hoy_fecha: today, project_id: 'p5', completada_at: ago(0, 1), focus_minutos_total: 25 }),
@@ -88,9 +109,16 @@ const inbox: InboxItem[] = [
 
 const op = (p: Partial<ProjectOption>): ProjectOption => ({
   id: `o${p.numero}`, project_id: 'p4', numero: 1, titulo: '', resumen: null, precio: null, url: null, telefono: null,
-  contacto_nombre: null, fuente: 'busqueda', estado: 'por_contactar', incoming_message_id: null, respondio_at: null, ...p,
+  contacto_nombre: null, fuente: 'busqueda', estado: 'por_contactar', incoming_message_id: null, respondio_at: null, disponible: 'sin_confirmar', ...p,
 });
 const opciones: ProjectOption[] = [
+  op({ id: 'b1', project_id: 'p6', numero: 1, titulo: 'Bodega 2,100 m2 en Parque Industrial', resumen: 'Andenes de carga, 9 m de altura.', precio: '$95/m2', telefono: '9981110000', contacto_nombre: 'Inmobiliaria Norte', estado: 'esperando', incoming_message_id: 'x', task_id: 't3' }),
+  op({ id: 'b2', project_id: 'p6', numero: 2, titulo: 'Nave en Av. Kabah km 3', resumen: '1,900 m2, oficinas incluidas.', precio: '$88/m2', telefono: '9982220000', contacto_nombre: 'Broker Sol', estado: 'interesa', respondio_at: ago(0, 3), disponible: 'si', ultima_respuesta: 'Sí sigue disponible, te mando fotos' }),
+  op({ id: 'b3', project_id: 'p6', numero: 3, titulo: 'Bodega junto al aeropuerto', resumen: '2,000 m2, entrega en marzo.', precio: '$102/m2', telefono: '9983330000', contacto_nombre: 'CBRE', estado: 'esperando', respondio_at: ago(0, 1), disponible: 'sin_confirmar', disponible_sugerido: 'si', ultima_respuesta: 'Hola! Aún está disponible, ¿cuándo quieres verla?' }),
+  op({ id: 'b4', project_id: 'p6', numero: 4, titulo: 'Nave en Puerto Morelos', resumen: '2,500 m2, un poco lejos.', telefono: '9984440000', contacto_nombre: 'Re/Max', estado: 'por_contactar' }),
+  op({ id: 'd1', project_id: 'p8', numero: 1, titulo: 'Local ancla 1,200 m2', estado: 'esperando', contacto_nombre: 'Plaza Cancún', telefono: '9985550000' }),
+  op({ id: 'd2', project_id: 'p8', numero: 2, titulo: 'Local 900 m2 planta baja', estado: 'interesa', disponible: 'si', respondio_at: ago(1), contacto_nombre: 'Broker Mar' }),
+  op({ id: 'm1', project_id: 'p9', numero: 1, titulo: 'Cross-dock en Periférico', estado: 'por_contactar' }),
   op({ numero: 1, titulo: 'Local 85 m2 en Av. Tulum, SM 3', resumen: 'Planta baja a pie de calle, con baño y bodega.', precio: '$24,000/mes', url: 'https://ejemplo.com/1', telefono: '9981234567', contacto_nombre: 'Inmobiliaria Sol', estado: 'esperando', incoming_message_id: 'x', respondio_at: ago(0, 1) }),
   op({ numero: 2, titulo: 'Local esquina en Av. Uxmal', resumen: '90 m2, ideal para cafetería, estacionamiento.', precio: '$27,000/mes', url: 'https://ejemplo.com/2', telefono: '9987654321' }),
   op({ numero: 3, titulo: 'Plaza Las Palmas, local 4', resumen: '70 m2 en plaza con flujo peatonal.', precio: null, url: 'https://ejemplo.com/3' }),
@@ -101,7 +129,7 @@ let plantillas: Template[] = [
   { id: 'pl1', nombre: 'Local', preguntas: ['¿Sigue disponible?', '¿Qué uso de suelo tiene?', '¿Me confirmas el precio de la renta?', '¿Comparten comisión?'] },
 ];
 
-const data: DashboardData = { settings, projects, tasks, inbox, hechasPorProyecto: { p4: 2, p5: 3, p2: 0, p3: 1, p1: 1 } };
+const data: DashboardData = { settings, projects, tasks, inbox, hechasPorProyecto: { p4: 2, p5: 3, p2: 0, p3: 1, p1: 1, p6: 3, p8: 1 }, cuentas, opciones };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -109,7 +137,7 @@ const find = (id: string) => data.tasks.find((t) => t.id === id)!;
 
 export function demoApi(): DashboardApi {
   return {
-    async load() { return structuredClone(data); },
+    async load() { return structuredClone({ ...data, opciones: opciones.filter((o) => o.estado !== 'descartado') }); },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     async completeTask(id) { Object.assign(find(id), { estado: 'hecha', hoy_slot: null, completada_at: new Date().toISOString() }); emit(); },
     async postponeTask(id) { const t = find(id); Object.assign(t, { estado: 'backlog', hoy_fecha: null, hoy_slot: null, veces_pospuesta: t.veces_pospuesta + 1 }); emit(); },
@@ -140,7 +168,7 @@ export function demoApi(): DashboardApi {
       await wait();
       const project = data.projects.find((p) => p.id === id);
       if (!project) throw new Error('No encontré ese proyecto.');
-      return { project, opciones: opciones.filter((o) => o.project_id === id), tasks: data.tasks.filter((t) => t.project_id === id) };
+      return { project: { ...project }, opciones: opciones.filter((o) => o.project_id === id).map((o) => ({ ...o })), tasks: data.tasks.filter((t) => t.project_id === id).map((t) => ({ ...t })), cuentas: data.cuentas };
     },
     async searchProject() { await wait(1500); return 'Busqué otra vez y no encontré opciones nuevas.'; },
     async contactProjectOptions(_id, numeros) {
@@ -150,7 +178,7 @@ export function demoApi(): DashboardApi {
       return `Listo: preparé ${numeros.length === 1 ? 'el mensaje' : 'los mensajes'}. Están en tu Buzón y no se envían hasta que los apruebes.`;
     },
     async setOptionState(id, estado) { const o = opciones.find((x) => x.id === id); if (o) o.estado = estado; emit(); },
-    async addProjectStep(projectId, titulo) { data.tasks.push(task({ titulo, primer_paso: titulo, project_id: projectId, cuadrante: 'in' })); emit(); },
+    async addProjectStep(projectId, titulo, etapa) { data.tasks.push(task({ titulo, primer_paso: titulo, project_id: projectId, cuadrante: 'in', etapa: etapa ?? 'general' })); emit(); },
     async updateTask(id, patch) {
       const t = find(id);
       Object.assign(t, patch);
@@ -184,7 +212,16 @@ export function demoApi(): DashboardApi {
         : `Guardado: ${text.slice(0, 60)} | Paso 1: Abrir lo necesario y empezar por lo más fácil`;
     },
     async updateSettings(p) { Object.assign(data.settings, p); emit(); },
-    async createProject(nombre, color, area) { data.projects.push({ id: `p${Date.now()}`, nombre, color, archivado: false, orden: data.projects.length, area: area ?? 'personal', importancia: 'media', ultimo_movimiento_at: new Date().toISOString() }); emit(); },
+    async createProject(nombre, color, area, cuentaId) {
+      const id = `p${Date.now()}`;
+      data.projects.push({ id, nombre, color, archivado: false, orden: data.projects.length, area: cuentaId ? 'trabajo' : area ?? 'personal', importancia: 'media', ultimo_movimiento_at: new Date().toISOString(), cuenta_id: cuentaId ?? null });
+      emit(); return id;
+    },
+    async createCuenta(nombre) { const id = `c${Date.now()}`; data.cuentas.push({ id, nombre, color: '#7dd3c0', notas: null, archivado: false, orden: data.cuentas.length, ultimo_movimiento_at: new Date().toISOString() }); emit(); return id; },
+    async updateCuenta(id, p) { Object.assign(data.cuentas.find((c) => c.id === id)!, p); emit(); },
+    async addCuentaTask(cuentaId, titulo) { data.tasks.push(task({ titulo, primer_paso: titulo, cuenta_id: cuentaId, cuadrante: 'in' })); emit(); },
+    async setOptionDisponible(id, disponible) { const o = opciones.find((x) => x.id === id); if (o) Object.assign(o, { disponible, disponible_sugerido: null }); emit(); },
+    async getQrLinea() { await wait(); return { connected: true as const }; },
     async updateProject(id, p) { Object.assign(data.projects.find((x) => x.id === id)!, p); emit(); },
     async getQr() { await wait(); return { connected: true as const }; },
     async syncWhatsApp() { return { estado: data.settings.wa_estado, motivo: null }; },

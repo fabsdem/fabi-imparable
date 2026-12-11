@@ -1,17 +1,18 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { localDate } from '@/lib/dates';
-import type { Task, UserCtx, UserSettings, WaProviderName } from '@/lib/types';
+import type { Linea, Task, UserCtx, UserSettings, WaProviderName } from '@/lib/types';
 
 const db = () => supabaseAdmin();
 
-export async function loadCtxByInstance(provider: WaProviderName, instance: string): Promise<UserCtx | null> {
-  const { data, error } = await db()
-    .from('user_settings').select('*')
-    .eq('wa_instance_name', instance).eq('wa_provider', provider)
-    .maybeSingle();
+export async function loadCtxByInstance(provider: WaProviderName, instance: string, linea: Linea = 'personal'): Promise<UserCtx | null> {
+  // El WhatsApp de la empresa es un segundo servicio WAHA: se reconoce por su sesión guardada en Ajustes
+  const q = linea === 'empresa'
+    ? db().from('user_settings').select('*').eq('wa_empresa_instance', instance)
+    : db().from('user_settings').select('*').eq('wa_instance_name', instance).eq('wa_provider', provider);
+  const { data, error } = await q.maybeSingle();
   if (error) throw error;
   if (!data) return null;
-  return ctxFromSettings(data as UserSettings);
+  return { ...ctxFromSettings(data as UserSettings), linea };
 }
 
 export async function loadCtxByUser(userId: string): Promise<UserCtx> {

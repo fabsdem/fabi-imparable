@@ -11,7 +11,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { HistoryScan, SettingsPatch, Template } from '@/lib/dashboard/types';
-import { useDashboard } from '@/lib/dashboard/use-dashboard';
+import type { UserSettings } from '@/lib/types';
+import { getApi, useDashboard } from '@/lib/dashboard/use-dashboard';
 import { cn } from '@/lib/utils';
 
 const COLORES = ['#a1a1aa', '#7dd3c0', '#c4b5fd', '#fcd34d', '#fda4af', '#93c5fd'];
@@ -50,7 +51,7 @@ function ToggleRow({ id, label, hint, checked, onChange }: { id: string; label: 
   );
 }
 
-function WhatsAppQr({ estado }: { estado: string }) {
+function WhatsAppQr({ estado, linea = 'personal' }: { estado: string; linea?: 'personal' | 'empresa' }) {
   const { api } = useDashboard();
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +59,7 @@ function WhatsAppQr({ estado }: { estado: string }) {
   async function load() {
     setBusy(true);
     try {
-      const r = await api.getQr();
+      const r = linea === 'empresa' ? await api.getQrLinea('empresa') : await api.getQr();
       if ('connected' in r) { setQr(null); toast.success('WhatsApp ya está conectado.'); } else setQr(r.qrBase64);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }
@@ -86,6 +87,52 @@ function WhatsAppQr({ estado }: { estado: string }) {
         {busy ? <Loader2 className="animate-spin" /> : qr ? <RotateCcw /> : <QrCode />} {qr ? 'Renovar QR' : 'Mostrar QR'}
       </Button>
     </div>
+  );
+}
+
+/** Segundo WhatsApp: el de la empresa, para escribir a los brokers. Es otro servicio WAHA en Railway. */
+function WhatsAppEmpresa({ s, reload }: { s: UserSettings; reload: () => Promise<void> }) {
+  const api = getApi();
+  const [instancia, setInstancia] = useState(s.wa_empresa_instance ?? 'default');
+  const [motivo, setMotivo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const estado = s.wa_empresa_estado ?? 'desconectado';
+
+  async function revisar() {
+    setBusy(true);
+    try { const r = await api.syncWhatsApp('empresa'); setMotivo(r.motivo); await reload(); }
+    catch { /* se queda el estado guardado */ } finally { setBusy(false); }
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (s.wa_empresa_instance) revisar(); }, []);
+
+  async function guardar() {
+    try { await api.updateSettings({ wa_empresa_instance: instancia.trim() || null }); toast.success('Guardado.'); revisar(); }
+    catch (e) { toast.error((e as Error).message); }
+  }
+
+  return (
+    <Section title="WhatsApp de la empresa" description="Para escribirles a los brokers y seguir el estatus de cada espacio. Tus notas siguen en tu WhatsApp personal.">
+      <div className="flex items-center gap-2 text-sm">
+        Estado: {estado === 'conectado' ? <Badge>Conectado</Badge> : estado === 'esperando_qr' ? <Badge variant="warning">Esperando QR</Badge> : <Badge variant="destructive">Desconectado</Badge>}
+        {s.wa_empresa_instance && (
+          <Button size="sm" variant="ghost" onClick={revisar} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : <RotateCcw />} Revisar
+          </Button>
+        )}
+      </div>
+      {motivo && <p className="text-sm text-warning">{motivo}</p>}
+      <div className="flex items-end gap-2">
+        <Row label="Nombre de la sesión en el segundo WAHA" htmlFor="inst-emp" hint='Normalmente "default".'>
+          <Input id="inst-emp" value={instancia} onChange={(e) => setInstancia(e.target.value)} />
+        </Row>
+        <Button variant="secondary" onClick={guardar}>Guardar</Button>
+      </div>
+      {s.wa_empresa_instance && estado !== 'conectado' && <WhatsAppQr estado={estado} linea="empresa" />}
+      <p className="text-xs text-muted-foreground">
+        Cuando está conectado, los primeros mensajes a brokers y números nuevos salen desde este WhatsApp (siempre con tu OK en el Buzón).
+      </p>
+    </Section>
   );
 }
 
@@ -287,6 +334,8 @@ export function SettingsPage() {
         </div>
         {s.wa_estado !== 'conectado' && <WhatsAppQr estado={s.wa_estado} />}
       </Section>
+
+      <WhatsAppEmpresa s={s} reload={reload} />
 
       <Section
         title="Historial"

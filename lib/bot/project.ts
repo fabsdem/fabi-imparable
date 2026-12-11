@@ -8,6 +8,7 @@ import { projectFromMessage, searchOptions } from '@/lib/ai/openai';
 import type { UserCtx } from '@/lib/types';
 import { promoteToToday } from './db';
 import { handleContactRequest } from './contact';
+import { activeCuentas } from './notes';
 
 const db = () => supabaseAdmin();
 
@@ -53,6 +54,8 @@ export function optionLine(o: Pick<Opcion, 'numero' | 'titulo' | 'precio' | 'tel
 export interface ProjectRequest {
   texto: string;
   buscar: boolean;
+  /** Si se crea desde la página de una cuenta */
+  cuentaId?: string | null;
   /** Si el texto vino de la nota anterior, la tarea que esa nota creó se suelta (ahora vive en el proyecto) */
   notaMessageId?: string | null;
 }
@@ -63,6 +66,7 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     db().from('plantillas_contacto').select('nombre').eq('user_id', ctx.userId),
   ]);
   const existentes = (projs ?? []).map((p) => p.nombre as string);
+  const cuentas = await activeCuentas(ctx);
 
   const ai = await projectFromMessage({
     mensaje: req.texto,
@@ -70,8 +74,11 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     zona_horaria: ctx.settings.timezone,
     plantillas: (plantillas ?? []).map((p) => p.nombre as string),
     proyectos: existentes,
+    cuentas: cuentas.map((c) => c.nombre),
     areas: AREAS_INFO,
   });
+  const cuenta = (req.cuentaId ? cuentas.find((c) => c.id === req.cuentaId) : null)
+    ?? (ai.cuenta ? cuentas.find((c) => c.nombre.toLowerCase() === ai.cuenta!.toLowerCase()) : null) ?? null;
 
   const nombre = uniqueName(ai.nombre, existentes);
   const { data: project, error } = await db().from('projects').insert({
@@ -85,7 +92,8 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     consulta_busqueda: ai.consulta_busqueda || null,
     ubicacion: ai.ubicacion,
     origen_texto: req.texto.slice(0, 4000),
-    area: ai.area ?? 'personal',
+    area: cuenta ? 'trabajo' : ai.area ?? 'personal',
+    cuenta_id: cuenta?.id ?? null,
     // Un proyecto con algo urgente arranca con importancia alta
     importancia: ai.siguiente_paso.urgencia === 'alta' ? 'alta' : 'media',
   }).select('id').single();
@@ -115,7 +123,7 @@ export async function createProjectFromMessage(ctx: UserCtx, req: ProjectRequest
     .update({ ultimo_proyecto_id: projectId, ultima_nota_texto: null, ultima_nota_message_id: null, ultima_nota_at: null })
     .eq('user_id', ctx.userId);
 
-  const lines = [`📁 Proyecto: *${nombre}* (${ai.area === 'trabajo' ? 'Trabajo · CREX' : 'Personal'})`];
+  const lines = [`📁 Proyecto: *${nombre}* (${cuenta ? `cuenta ${cuenta.nombre}` : ai.area === 'trabajo' ? 'Trabajo · CREX' : 'Personal'})`];
   const ficha = ai.ficha.filter((f) => f.campo !== 'Qué').slice(0, 4).map((f) => `${f.campo}: ${f.valor}`).join(' · ');
   if (ficha) lines.push(ficha);
   lines.push(`${slot ? `Subió a Hoy (lugar ${slot})` : 'Siguiente paso'}: ${ai.siguiente_paso.titulo} | Paso 1: ${ai.siguiente_paso.primer_paso}`);

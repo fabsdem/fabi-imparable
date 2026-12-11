@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 const Body = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('create'), texto: z.string().trim().min(5).max(4000), buscar: z.boolean() }),
+  z.object({ action: z.literal('create'), texto: z.string().trim().min(5).max(4000), buscar: z.boolean(), cuentaId: z.string().uuid().nullish() }),
   z.object({ action: z.literal('search'), projectId: z.string().uuid() }),
   z.object({ action: z.literal('contact'), projectId: z.string().uuid(), numeros: z.array(z.number().int().min(1).max(99)).min(1).max(5) }),
 ]);
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
     const ctx = await loadCtxByUser(userId);
     switch (body.action) {
       case 'create': {
-        const r = await createProjectFromMessage(ctx, { texto: body.texto, buscar: body.buscar });
+        const r = await createProjectFromMessage(ctx, { texto: body.texto, buscar: body.buscar, cuentaId: body.cuentaId ?? null });
         return NextResponse.json({ ok: true, projectId: r.projectId, mensaje: r.reply });
       }
       case 'search': {

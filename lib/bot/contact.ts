@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { prepareContact, type Contacto, type ImageInput } from '@/lib/ai/openai';
 import type { UserCtx } from '@/lib/types';
 import { assignCode } from './inbox';
-import { checkNumber } from './send';
+import { checkNumber, lineaParaContactos } from './send';
 import { questionsNote } from './format';
 
 const db = () => supabaseAdmin();
@@ -97,9 +97,11 @@ export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): P
   }
 
   // ¿Tiene WhatsApp? Si el puente no contesta, se intenta con el formato estándar.
+  // A números nuevos (brokers) se les escribe desde el WhatsApp de la empresa si está conectado
+  const linea = lineaParaContactos(ctx.settings);
   let chatId: string | null = `${digits}@c.us`;
   try {
-    const r = await checkNumber(ctx, digits);
+    const r = await checkNumber(ctx, digits, linea);
     chatId = r.exists ? (r.chatId ?? chatId) : null;
   } catch (err) {
     console.error('[contacto] no se pudo verificar el número', err);
@@ -119,6 +121,7 @@ export async function handleContactRequest(ctx: UserCtx, req: ContactRequest): P
     user_id: ctx.userId,
     provider: ctx.settings.wa_provider,
     wa_message_id: `contacto-${req.messageId}`,
+    wa_linea: linea,
     chat_jid: chatId,
     sender_jid: chatId,
     sender_nombre: ai.contacto_nombre?.trim() ? `${nombre} · ${prettyPhone(digits)}` : nombre,

@@ -6,7 +6,8 @@ import { demoApi } from './demo-api';
 import { supabaseApi } from './supabase-api';
 import { cuadranteDe, DIAS_PROYECTO_QUIETO } from '@/lib/matrix';
 import type { Cuadrante } from '@/lib/types';
-import type { Area, DashboardApi, DashboardData, DashTask, Importancia, Project } from './types';
+import { resumenBusqueda, type ResumenBusqueda } from '@/lib/cuentas';
+import type { Area, Cuenta, DashboardApi, DashboardData, DashTask, Importancia, Project } from './types';
 
 let apiSingleton: DashboardApi | null = null;
 export function getApi(): DashboardApi {
@@ -40,8 +41,48 @@ export function deriveColumns(data: DashboardData) {
   const micro = [...pendientes, ...backlog].find((t) => t.es_micro) ?? null;
   return {
     today, slots, hoyLleno: pendientes.length >= MAX_HOY, hechasHoy, esperando, backlog, lowEnergy, micro,
-    matriz: deriveMatrix(backlog), proyectos: deriveProjects(data),
+    matriz: deriveMatrix(backlog), proyectos: deriveProjects(data), cuentas: deriveCuentas(data),
   };
+}
+
+export interface ProjectConBusqueda extends ProjectSummary { busqueda: ResumenBusqueda }
+
+export interface CuentaSummary {
+  cuenta: Cuenta;
+  proyectos: ProjectConBusqueda[];
+  /** Tareas directas de la cuenta (sin proyecto) que siguen abiertas */
+  tareas: DashTask[];
+  esperando: number;
+  diasQuieto: number;
+  quieto: boolean;
+}
+
+/** Busca cuándo empezó a esperar cada espacio (por su seguimiento) para el resumen de la búsqueda. */
+function busquedaDe(data: DashboardData, projectId: string, now: number): ResumenBusqueda {
+  const desde = new Map(data.tasks.filter((t) => t.estado === 'esperando').map((t) => [t.id, t.esperando_desde]));
+  const ops = (data.opciones ?? []).filter((o) => o.project_id === projectId)
+    .map((o) => ({ ...o, esperando_desde: o.task_id ? desde.get(o.task_id) ?? null : null }));
+  return resumenBusqueda(ops, now);
+}
+
+/** Una tarjeta por cuenta (cliente): sus proyectos con su búsqueda de espacios, sus tareas y si lleva 7+ días quieta. */
+export function deriveCuentas(data: DashboardData, now = Date.now()): { cuentas: CuentaSummary[]; sinCuenta: Record<Area, ProjectSummary[]> } {
+  const resumenes = deriveProjects(data, now);
+  const todos = [...resumenes.trabajo, ...resumenes.personal];
+  const cuentas = (data.cuentas ?? []).filter((c) => !c.archivado).map((cuenta) => {
+    const proyectos = todos.filter((s) => s.project.cuenta_id === cuenta.id)
+      .map((s) => ({ ...s, busqueda: busquedaDe(data, s.project.id, now) }));
+    const tareas = data.tasks.filter((t) => t.cuenta_id === cuenta.id && !t.project_id && (t.estado === 'hoy' || t.estado === 'backlog'));
+    const esperando = proyectos.reduce((n, p) => n + p.esperando, 0)
+      + data.tasks.filter((t) => t.cuenta_id === cuenta.id && !t.project_id && t.estado === 'esperando').length;
+    const diasQuieto = Math.max(0, Math.floor((now - new Date(cuenta.ultimo_movimiento_at).getTime()) / 864e5));
+    return { cuenta, proyectos, tareas, esperando, diasQuieto, quieto: diasQuieto >= DIAS_PROYECTO_QUIETO };
+  });
+  const sinCuenta: Record<Area, ProjectSummary[]> = {
+    trabajo: resumenes.trabajo.filter((s) => !s.project.cuenta_id),
+    personal: resumenes.personal.filter((s) => !s.project.cuenta_id),
+  };
+  return { cuentas, sinCuenta };
 }
 
 const ORDEN_CUADRANTE: Record<Cuadrante, number> = { ui: 0, in: 1, un: 2, nn: 3 };

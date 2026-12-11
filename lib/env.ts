@@ -23,4 +23,7 @@ export const env = {
   // WAHA
   get wahaUrl() { return required('WAHA_API_URL').replace(/\/$/, ''); },
   get wahaKey() { return required('WAHA_API_KEY'); },
+  // WAHA del WhatsApp de la empresa (opcional: un segundo servicio en Railway)
+  get wahaEmpresaUrl() { return (process.env.WAHA_EMPRESA_API_URL ?? '').replace(/\/$/, '') || null; },
+  get wahaEmpresaKey() { return process.env.WAHA_EMPRESA_API_KEY || process.env.WAHA_API_KEY || ''; },
 };
