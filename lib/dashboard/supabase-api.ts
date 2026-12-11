@@ -1,6 +1,6 @@
 'use client';
 import { supabaseBrowser } from '@/lib/supabase/browser';
-import { localDate } from '@/lib/dates';
+import { addDays, localDate } from '@/lib/dates';
 import type { UserSettings } from '@/lib/types';
 import { urgenciaDe } from '@/lib/matrix';
 import { ApiError, type DashboardApi, type DashTask, type HistoryScan, type InboxItem, type Project, type ProjectOption, type Template } from './types';
@@ -26,18 +26,42 @@ async function backend<T = Record<string, unknown>>(path: string, init: RequestI
   return body as T;
 }
 
+/**
+ * Avisos locales: después de cada cambio hecho desde la app se recarga al instante,
+ * sin esperar a Supabase Realtime (que a veces tarda o se desconecta en el celular).
+ */
+const locales = new Set<() => void>();
+const avisar = () => locales.forEach((l) => l());
+
+/** Métodos que solo leen: no disparan recarga. */
+const SOLO_LECTURA = new Set(['load', 'subscribe', 'getQr', 'syncWhatsApp', 'lastHistoryScan', 'loadProject', 'listTemplates', 'signOut']);
+
 export function supabaseApi(): DashboardApi {
+  const api = baseApi();
+  for (const key of Object.keys(api) as (keyof DashboardApi)[]) {
+    if (SOLO_LECTURA.has(key)) continue;
+    const fn = api[key] as (...a: unknown[]) => Promise<unknown>;
+    (api as unknown as Record<string, unknown>)[key] = async (...args: unknown[]) => {
+      try { return await fn(...args); } finally { avisar(); }
+    };
+  }
+  return api;
+}
+
+function baseApi(): DashboardApi {
   return {
     async load() {
-      const { data: auth } = await sb().auth.getUser();
-      if (!auth.user) throw new ApiError('Sin sesión');
-      const settings = check(await sb().from('user_settings').select('*').single()).data as UserSettings;
-      const today = localDate(settings.timezone);
+      // getSession lee la sesión guardada en el navegador (sin ir al servidor): más rápido que getUser
+      const { data: auth } = await sb().auth.getSession();
+      if (!auth.session) throw new ApiError('Sin sesión');
+      // Todo en una sola ronda: las hechas de "hoy" se filtran después con la zona horaria
+      const desde = addDays(new Date().toISOString().slice(0, 10), -1);
 
-      const [projects, tasks, done, inbox, hechas] = await Promise.all([
+      const [settingsR, projects, tasks, done, inbox, hechas] = await Promise.all([
+        sb().from('user_settings').select('*').single(),
         sb().from('projects').select('*').order('orden').order('nombre'),
         sb().from('tasks').select('*').in('estado', ['hoy', 'esperando', 'backlog']).order('created_at', { ascending: false }),
-        sb().from('tasks').select('*').eq('estado', 'hecha').eq('hoy_fecha', today),
+        sb().from('tasks').select('*').eq('estado', 'hecha').gte('hoy_fecha', desde),
         sb().from('incoming_messages').select('*').eq('estado', 'pendiente').order('prioridad').order('recibido_at', { ascending: false }),
         sb().from('tasks').select('project_id').eq('estado', 'hecha').not('project_id', 'is', null).limit(5000),
       ]);
@@ -45,10 +69,12 @@ export function supabaseApi(): DashboardApi {
       for (const t of (check(hechas).data ?? []) as { project_id: string }[]) {
         hechasPorProyecto[t.project_id] = (hechasPorProyecto[t.project_id] ?? 0) + 1;
       }
+      const settings = check(settingsR).data as UserSettings;
+      const today = localDate(settings.timezone);
       return {
         settings,
         projects: check(projects).data as Project[],
-        tasks: [...(check(tasks).data as DashTask[]), ...(check(done).data as DashTask[])],
+        tasks: [...(check(tasks).data as DashTask[]), ...(check(done).data as DashTask[]).filter((t) => t.hoy_fecha === today)],
         inbox: check(inbox).data as InboxItem[],
         hechasPorProyecto,
       };
@@ -63,7 +89,20 @@ export function supabaseApi(): DashboardApi {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'project_opciones' }, onChange)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, onChange)
         .subscribe();
-      return () => { sb().removeChannel(channel); };
+      locales.add(onChange);
+      // Al volver a la app (cambiar de pestaña o desbloquear el celular) se recarga,
+      // y mientras está abierta revisa cada 20 s por si Realtime se cayó (ej. un mensaje de WhatsApp)
+      const alVolver = () => { if (document.visibilityState === 'visible') onChange(); };
+      document.addEventListener('visibilitychange', alVolver);
+      window.addEventListener('focus', alVolver);
+      const timer = setInterval(alVolver, 20_000);
+      return () => {
+        sb().removeChannel(channel);
+        locales.delete(onChange);
+        document.removeEventListener('visibilitychange', alVolver);
+        window.removeEventListener('focus', alVolver);
+        clearInterval(timer);
+      };
     },
 
     async completeTask(id) {
@@ -127,8 +166,8 @@ export function supabaseApi(): DashboardApi {
     },
 
     async updateSettings(patch) {
-      const { data: auth } = await sb().auth.getUser();
-      check(await sb().from('user_settings').update(patch).eq('user_id', auth.user!.id));
+      const { data: auth } = await sb().auth.getSession();
+      check(await sb().from('user_settings').update(patch).eq('user_id', auth.session!.user.id));
     },
 
     async createProject(nombre, color, area) {
