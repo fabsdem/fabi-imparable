@@ -11,7 +11,9 @@ export type Command =
   | { type: 'inbox_edit'; code: string; text: string }
   // Proyectos: "búscalo" / "haz proyecto" (sobre la nota anterior o con texto) y "contacta 1 3"
   | { type: 'project'; search: boolean; text: string | null }
-  | { type: 'contact_options'; nums: number[] };
+  | { type: 'contact_options'; nums: number[] }
+  // "mover a #crex": cambia de proyecto la última tarea guardada
+  | { type: 'move'; tag: string };
 
 function normalize(text: string): string {
   return text
@@ -35,6 +37,10 @@ export function parseCommand(text: string | undefined): Command | null {
     const rest = proj[2].trim();
     return { type: 'project', search: /^b/i.test(proj[1]), text: rest.length >= 3 ? rest : null };
   }
+
+  // La "#" es obligatoria para no confundir notas como "pasar a recoger a mamá"
+  const mover = text.trim().match(/^(?:mover(?:l[ao])?|mu[eé]ve(?:l[ao])?|pasar|p[aá]sal[ao]|cambiar(?:l[ao])?)\s+(?:a|al|para)\s+#([^\n#]{2,40})\s*$/i);
+  if (mover) return { type: 'move', tag: mover[1].trim().replace(/[.!]+$/, '') };
 
   const t = normalize(text);
   let m: RegExpMatchArray | null;

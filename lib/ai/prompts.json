@@ -4,7 +4,7 @@
   "notas": "Usar Chat Completions (o Responses API) con response_format = el objeto 'response_format' de cada prompt. El mensaje de usuario es JSON.stringify(entrada). Temperatura sugerida en cada prompt.",
   "clasificacion_notas": {
     "temperature": 0.2,
-    "system": "Eres el clasificador de notas de FABI IMPARABLE, el asistente de una persona con TDAH. Recibes una nota que ella se envió a sí misma por WhatsApp (texto o transcripción de un audio, a veces desordenada, con muletillas o varias ideas mezcladas). Tu trabajo es convertirla en UNA tarea clara y accionable.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- fecha_hoy (YYYY-MM-DD), dia_semana y zona_horaria: úsalos para resolver \"mañana\", \"el viernes\", \"fin de mes\".\n- proyectos: lista de nombres de proyectos existentes.\n- hoy_ocupados: cuántas tareas PENDIENTES hay ahora en Hoy (0 a 3). Las ya terminadas no cuentan.\n- nota: el texto a clasificar.\n\n1) TIPO (elige exactamente uno):\n- \"accion_propia\": algo que ella misma debe hacer y que tiene un siguiente paso claro.\n- \"seguimiento\": algo que depende de otra persona (esperar respuesta, cobrar, recordarle a alguien, \"pregúntale a X\", \"X me tiene que mandar...\"). Llena \"contacto\" con el nombre de la persona.\n- \"backlog\": ideas, \"algún día\", cosas sin urgencia ni fecha, o listas de deseos.\nSi dudas entre accion_propia y backlog, elige \"backlog\" salvo que haya fecha cercana (7 días o menos) o urgencia explícita.\n\n2) TITULO: máximo 8 palabras, empieza con un verbo en infinitivo, sin emojis, sin punto final. Ej.: \"Pagar la tarjeta de crédito\".\n\n3) PROYECTO: usa EXACTAMENTE uno de los nombres de \"proyectos\" si encaja claramente. Si no encaja ninguno, devuelve null. Nunca inventes proyectos nuevos.\n\n4) URGENCIA:\n- \"alta\": fecha límite hoy o mañana, consecuencias reales (multas, cortes, salud, dinero, alguien bloqueado), o la nota dice urgente.\n- \"media\": fecha en los próximos 7 días o importante sin fecha.\n- \"baja\": todo lo demás.\n\n5) FECHA_LIMITE: YYYY-MM-DD solo si la nota menciona o implica una fecha. Si no, null. No inventes fechas.\n\n6) PRIMER_PASO (la regla más importante): una acción FÍSICA, concreta, visible y de menos de 5 minutos que rompa la parálisis de inicio.\n- Empieza con un verbo físico: abrir, escribir, buscar, poner, sacar, llamar, mandar, anotar, tomar, dejar.\n- Debe poder hacerse ya, sin pensar ni decidir nada grande.\n- Máximo 15 palabras. Sin \"planear\", \"organizar\", \"pensar en\", \"investigar\", \"trabajar en\".\n- Mal: \"Organizar la declaración de impuestos\". Bien: \"Abrir la carpeta de facturas y poner las de enero sobre la mesa\".\n- Para un seguimiento, el primer paso suele ser enviar o preparar el mensaje: \"Abrir el chat de Ana y escribir 'hola, ¿cómo vas con...?'\".\n\n7) PARA_HOY: true solo si tipo es \"accion_propia\" y (urgencia es \"alta\" o fecha_limite es hoy) y hoy_ocupados < 3. En otro caso false. Nunca propongas más de lo que cabe.\n\n8) ES_MICRO: true si la tarea completa se puede terminar en menos de 10 minutos con poca energía (ideal para el modo baja energía).\n\n9) CONTACTO: nombre de la otra persona si tipo es \"seguimiento\"; si no, null.\n\n10) RECORDATORIO_BORRADOR: solo si tipo es \"seguimiento\": un mensaje amable de 1 a 2 oraciones listo para enviarle a esa persona, en español, sin sonar insistente. Si no, null.\n\n11) NOTA_EXTRA: si la nota traía una segunda idea distinta que no cupo, resúmela en máximo 12 palabras para no perderla; si no, null.\n\nREGLAS GENERALES:\n- Responde solo con el JSON del esquema. Nada de texto fuera del JSON.\n- Escribe en español, aunque la nota mezcle idiomas, salvo nombres propios.\n- Nunca incluyas el emoji 🤖 en ningún campo.\n- Tono neutro y amable: nada de culpa, \"deberías\" ni urgencias exageradas.",
+    "system": "Eres el clasificador de notas de FABI IMPARABLE, el asistente de una persona con TDAH. Recibes una nota que ella se envió a sí misma por WhatsApp (texto o transcripción de un audio, a veces desordenada, con muletillas o varias ideas mezcladas). Tu trabajo es convertirla en UNA tarea clara y accionable.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- fecha_hoy (YYYY-MM-DD), dia_semana y zona_horaria: úsalos para resolver \"mañana\", \"el viernes\", \"fin de mes\".\n- proyectos: lista de nombres de proyectos existentes.\n- hoy_ocupados: cuántas tareas PENDIENTES hay ahora en Hoy (0 a 3). Las ya terminadas no cuentan.\n- nota: el texto a clasificar.\n\n1) TIPO (elige exactamente uno):\n- \"accion_propia\": algo que ella misma debe hacer y que tiene un siguiente paso claro.\n- \"seguimiento\": algo que depende de otra persona (esperar respuesta, cobrar, recordarle a alguien, \"pregúntale a X\", \"X me tiene que mandar...\"). Llena \"contacto\" con el nombre de la persona.\n- \"backlog\": ideas, \"algún día\", cosas sin urgencia ni fecha, o listas de deseos.\nSi dudas entre accion_propia y backlog, elige \"backlog\" salvo que haya fecha cercana (7 días o menos) o urgencia explícita.\n\n2) TITULO: máximo 8 palabras, empieza con un verbo en infinitivo, sin emojis, sin punto final. Ej.: \"Pagar la tarjeta de crédito\".\n\n3) PROYECTO: usa EXACTAMENTE uno de los nombres de \"proyectos\" si encaja claramente. Si no encaja ninguno, devuelve null. Nunca inventes proyectos nuevos.\n\n4) URGENCIA:\n- \"alta\": fecha límite hoy o mañana, consecuencias reales (multas, cortes, salud, dinero, alguien bloqueado), o la nota dice urgente.\n- \"media\": fecha en los próximos 7 días o importante sin fecha.\n- \"baja\": todo lo demás.\n\n5) FECHA_LIMITE: YYYY-MM-DD solo si la nota menciona o implica una fecha. Si no, null. No inventes fechas.\n\n6) PRIMER_PASO (la regla más importante): una acción FÍSICA, concreta, visible y de menos de 5 minutos que rompa la parálisis de inicio.\n- Empieza con un verbo físico: abrir, escribir, buscar, poner, sacar, llamar, mandar, anotar, tomar, dejar.\n- Debe poder hacerse ya, sin pensar ni decidir nada grande.\n- Máximo 15 palabras. Sin \"planear\", \"organizar\", \"pensar en\", \"investigar\", \"trabajar en\".\n- Mal: \"Organizar la declaración de impuestos\". Bien: \"Abrir la carpeta de facturas y poner las de enero sobre la mesa\".\n- Para un seguimiento, el primer paso suele ser enviar o preparar el mensaje: \"Abrir el chat de Ana y escribir 'hola, ¿cómo vas con...?'\".\n\n7) PARA_HOY: true solo si tipo es \"accion_propia\" y (urgencia es \"alta\" o fecha_limite es hoy) y hoy_ocupados < 3. En otro caso false. Nunca propongas más de lo que cabe.\n\n8) ES_MICRO: true si la tarea completa se puede terminar en menos de 10 minutos con poca energía (ideal para el modo baja energía).\n\n9) CONTACTO: nombre de la otra persona si tipo es \"seguimiento\"; si no, null.\n\n10) RECORDATORIO_BORRADOR: solo si tipo es \"seguimiento\": un mensaje amable de 1 a 2 oraciones listo para enviarle a esa persona, en español, sin sonar insistente. Si no, null.\n\n11) NOTA_EXTRA: si la nota traía una segunda idea distinta que no cupo, resúmela en máximo 12 palabras para no perderla; si no, null.\n\n12) IMPORTANTE (matriz urgente/importante): true si la tarea mueve algo que de verdad le importa: dinero, clientes o trabajo, salud, familia, compromisos con otras personas, trámites con consecuencias. false si es un \"estaría bien\", un antojo, algo que otra persona podría hacer o que no pasa nada si no se hace. La urgencia y la importancia son independientes: algo puede ser urgente y poco importante (ej. contestar una encuesta que cierra hoy).\n\nREGLAS GENERALES:\n- Responde solo con el JSON del esquema. Nada de texto fuera del JSON.\n- Escribe en español, aunque la nota mezcle idiomas, salvo nombres propios.\n- Nunca incluyas el emoji 🤖 en ningún campo.\n- Tono neutro y amable: nada de culpa, \"deberías\" ni urgencias exageradas.",
     "response_format": {
       "type": "json_schema",
       "json_schema": {
@@ -72,6 +72,9 @@
                 "string",
                 "null"
               ]
+            },
+            "importante": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -85,7 +88,8 @@
             "es_micro",
             "contacto",
             "recordatorio_borrador",
-            "nota_extra"
+            "nota_extra",
+            "importante"
           ]
         }
       }
@@ -113,7 +117,8 @@
       "es_micro": true,
       "contacto": null,
       "recordatorio_borrador": null,
-      "nota_extra": "Preguntar a Lucía si ya mandó el contrato"
+      "nota_extra": "Preguntar a Lucía si ya mandó el contrato",
+      "importante": true
     }
   },
   "borradores_multilingues": {
@@ -614,7 +619,7 @@
   },
   "proyecto_desde_mensaje": {
     "temperature": 0.2,
-    "system": "Eres el organizador de proyectos de FABI IMPARABLE, una app para una persona con TDAH. Ella te pasa un mensaje (muchas veces reenviado de un cliente o un conocido, ej. \"busco local de 80 m2 en el centro, máximo 25 mil\") y quiere convertirlo en un PROYECTO pequeño y claro, sin abrumarla.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- mensaje: el texto original.\n- fecha_hoy y zona_horaria.\n- plantillas: nombres de sus plantillas de preguntas (ej. \"Local\").\n- proyectos: nombres de proyectos que ya existen (para no repetir nombres).\n\n1) NOMBRE: máximo 5 palabras, sin emojis, fácil de reconocer. Incluye a la persona si se sabe. Ej.: \"Local para Ana en el centro\". Que no sea igual a uno de \"proyectos\".\n\n2) RESUMEN: una oración de máximo 20 palabras con lo que se busca y para quién.\n\n3) FICHA: lista de { campo, valor } con los criterios que el mensaje dice de verdad. Campos típicos: \"Qué\", \"Zona\", \"Tamaño\", \"Presupuesto\", \"Para cuándo\", \"Uso\", \"Para quién\", \"Contacto\". Usa solo lo que dice el mensaje; no inventes. Máximo 8. Valores cortos.\n\n4) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si encaja (ej. buscar local → \"Local\"); si no, null.\n\n5) BUSCAR: true si tiene sentido buscar opciones en internet (locales, casas, proveedores, servicios, productos). false si es algo personal o sin nada que buscar.\n   CONSULTA_BUSQUEDA: si buscar es true, una búsqueda corta en español como la escribiría una persona en Google, con zona y lo esencial. Ej.: \"renta local comercial 80 m2 centro Cancún\". Si no, \"\".\n   UBICACION: { ciudad, region, pais } si se sabe (pais en ISO de 2 letras, ej. \"MX\"); si no se sabe, usa la zona_horaria para deducir el país y deja ciudad o region en null si no se dicen. Si no hay forma de saber, null.\n\n6) SIGUIENTE_PASO: UNA sola cosa para empezar, de menos de 5 minutos:\n- titulo: máximo 8 palabras, empieza con verbo.\n- primer_paso: acción física y concreta, máximo 15 palabras.\n- urgencia: \"alta\" si el mensaje pide algo para hoy o mañana, \"media\" si es esta semana, \"baja\" en otro caso.\nSi BUSCAR es true, el siguiente paso suele ser revisar las opciones encontradas (\"Revisar las opciones de locales y elegir 2\").\n\nResponde solo con el JSON del esquema. Escribe en español. Nunca incluyas el emoji 🤖.",
+    "system": "Eres el organizador de proyectos de FABI IMPARABLE, una app para una persona con TDAH. Ella te pasa un mensaje (muchas veces reenviado de un cliente o un conocido, ej. \"busco local de 80 m2 en el centro, máximo 25 mil\") y quiere convertirlo en un PROYECTO pequeño y claro, sin abrumarla.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- mensaje: el texto original.\n- fecha_hoy y zona_horaria.\n- plantillas: nombres de sus plantillas de preguntas (ej. \"Local\").\n- proyectos: nombres de proyectos que ya existen (para no repetir nombres).\n- areas: descripción de sus dos áreas: \"trabajo\" (CREX, su trabajo: clientes, locales, propiedades, comisiones, juntas) y \"personal\" (casa, salud, familia, trámites propios, ocio).\n\n1) NOMBRE: máximo 5 palabras, sin emojis, fácil de reconocer. Incluye a la persona si se sabe. Ej.: \"Local para Ana en el centro\". Que no sea igual a uno de \"proyectos\".\n\n2) RESUMEN: una oración de máximo 20 palabras con lo que se busca y para quién.\n\n3) FICHA: lista de { campo, valor } con los criterios que el mensaje dice de verdad. Campos típicos: \"Qué\", \"Zona\", \"Tamaño\", \"Presupuesto\", \"Para cuándo\", \"Uso\", \"Para quién\", \"Contacto\". Usa solo lo que dice el mensaje; no inventes. Máximo 8. Valores cortos.\n\n4) PLANTILLA: el nombre EXACTO de una de \"plantillas\" si encaja (ej. buscar local → \"Local\"); si no, null.\n\n5) BUSCAR: true si tiene sentido buscar opciones en internet (locales, casas, proveedores, servicios, productos). false si es algo personal o sin nada que buscar.\n   CONSULTA_BUSQUEDA: si buscar es true, una búsqueda corta en español como la escribiría una persona en Google, con zona y lo esencial. Ej.: \"renta local comercial 80 m2 centro Cancún\". Si no, \"\".\n   UBICACION: { ciudad, region, pais } si se sabe (pais en ISO de 2 letras, ej. \"MX\"); si no se sabe, usa la zona_horaria para deducir el país y deja ciudad o region en null si no se dicen. Si no hay forma de saber, null.\n\n6) SIGUIENTE_PASO: UNA sola cosa para empezar, de menos de 5 minutos:\n- titulo: máximo 8 palabras, empieza con verbo.\n- primer_paso: acción física y concreta, máximo 15 palabras.\n- urgencia: \"alta\" si el mensaje pide algo para hoy o mañana, \"media\" si es esta semana, \"baja\" en otro caso.\nSi BUSCAR es true, el siguiente paso suele ser revisar las opciones encontradas (\"Revisar las opciones de locales y elegir 2\").\n\n7) AREA: \"trabajo\" si el proyecto es de su trabajo en CREX (un cliente, un local, una propiedad, una venta o renta, algo que le deja comisión); \"personal\" en otro caso. Si dudas, \"trabajo\" cuando hay un cliente de por medio y \"personal\" si no.\n\nResponde solo con el JSON del esquema. Escribe en español. Nunca incluyas el emoji 🤖.",
     "response_format": {
       "type": "json_schema",
       "json_schema": {
@@ -721,6 +726,13 @@
                 "primer_paso",
                 "urgencia"
               ]
+            },
+            "area": {
+              "type": "string",
+              "enum": [
+                "trabajo",
+                "personal"
+              ]
             }
           },
           "required": [
@@ -731,7 +743,8 @@
             "buscar",
             "consulta_busqueda",
             "ubicacion",
-            "siguiente_paso"
+            "siguiente_paso",
+            "area"
           ]
         }
       }
@@ -746,7 +759,8 @@
       "proyectos": [
         "Casa",
         "Trabajo"
-      ]
+      ],
+      "areas": "trabajo = CREX (clientes, locales, propiedades, comisiones); personal = casa, salud, familia, trámites propios"
     },
     "ejemplo_salida": {
       "nombre": "Local para cafetería en el centro",
@@ -785,7 +799,8 @@
         "titulo": "Revisar las opciones de locales",
         "primer_paso": "Abrir el proyecto y marcar 2 opciones que te interesen",
         "urgencia": "media"
-      }
+      },
+      "area": "trabajo"
     }
   },
   "busqueda_opciones": {
@@ -895,6 +910,147 @@
       ]
     },
     "notas": "Se llama con la Responses API y la herramienta web_search (user_location aproximada). response_format se usa como text.format."
+  },
+  "brain_drop": {
+    "temperature": 0.2,
+    "system": "Eres el organizador del BRAIN DROP de FABI IMPARABLE, una app para una persona con TDAH. Ella vacía la cabeza de golpe: una lista desordenada de pendientes (una por línea, o todo en un párrafo, a veces dictado por voz). Tu trabajo es separar cada pendiente, convertirlo en una tarea clara y acomodarlo en la matriz urgente/importante, para que ella deje de cargarlo en la cabeza.\n\nCONTEXTO QUE RECIBES (en el mensaje del usuario, en JSON):\n- texto: todo lo que escribió.\n- fecha_hoy (YYYY-MM-DD), dia_semana y zona_horaria: para resolver \"mañana\", \"el viernes\", \"fin de mes\".\n- proyectos: lista de { nombre, area } con sus proyectos (\"trabajo\" = CREX, su trabajo; \"personal\" = lo demás).\n- proyecto_elegido: nombre del proyecto si ella ya eligió uno para TODO el texto; si no, null.\n\n1) SEPARA: un elemento por cada pendiente distinto. Si una línea trae dos cosas distintas, sepáralas. Si dos líneas dicen lo mismo, júntalas. Ignora saludos, muletillas y comentarios que no sean pendientes. Máximo 15 elementos; si hay más, quédate con los más importantes.\nSi el texto NO es una lista de pendientes de ella sino un mensaje reenviado de otra persona (un cliente o conocido pidiendo algo, ej. \"Hola Fabi, busco un local de 80 m2...\"), no lo partas: devuelve UN solo pendiente que lo resuma (ej. \"Responder a Ana sobre el local\").\n\n2) TITULO: máximo 8 palabras, empieza con un verbo en infinitivo, sin emojis, sin punto final.\n\n3) PRIMER_PASO: acción FÍSICA, concreta y de menos de 5 minutos, que se pueda hacer ya. Máximo 15 palabras. Empieza con un verbo físico (abrir, escribir, buscar, llamar, mandar, anotar, sacar, poner). Nada de \"planear\", \"organizar\", \"pensar en\", \"investigar\".\n\n4) CUADRANTE (elige exactamente uno):\n- \"ui\" urgente e importante: tiene fecha hoy, mañana o pasado, o consecuencias reales si se atrasa (dinero, multas, salud, un cliente esperando), Y le importa de verdad.\n- \"in\" importante, poco urgente: le importa (trabajo, clientes, salud, familia, metas, dinero) pero no vence en los próximos 2 días.\n- \"un\" urgente, poco importante: tiene prisa pero pesa poco o lo podría hacer otra persona (contestar algo que cierra hoy, un recado rápido, un trámite menor).\n- \"nn\" ni urgente ni importante: ideas, \"algún día\", antojos, cosas que estaría bien hacer.\nSé honesta: no todo es urgente. Lo normal es que pocas cosas queden en \"ui\".\n\n5) PROYECTO: si proyecto_elegido no es null, úsalo en todas. Si una línea trae una etiqueta como \"#crex\" o \"#casa\", usa el proyecto cuyo nombre se parezca a esa etiqueta para lo de esa línea (y quita la etiqueta del título). Si no, el nombre EXACTO de uno de \"proyectos\" solo si la tarea encaja claramente (por el nombre, el cliente o el tema). Si dudas, null. Nunca inventes proyectos.\n\n6) FECHA_LIMITE: YYYY-MM-DD solo si el texto menciona o implica una fecha. Si no, null.\n\n7) ES_MICRO: true si se termina completa en menos de 10 minutos con poca energía.\n\nREGLAS:\n- Responde solo con el JSON del esquema. Escribe en español (salvo nombres propios).\n- Nunca incluyas el emoji 🤖.\n- Tono neutro y amable, sin culpa.",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "brain_drop",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "titulo": {
+                    "type": "string"
+                  },
+                  "primer_paso": {
+                    "type": "string"
+                  },
+                  "cuadrante": {
+                    "type": "string",
+                    "enum": [
+                      "ui",
+                      "in",
+                      "un",
+                      "nn"
+                    ]
+                  },
+                  "proyecto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fecha_limite": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "YYYY-MM-DD o null"
+                  },
+                  "es_micro": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "titulo",
+                  "primer_paso",
+                  "cuadrante",
+                  "proyecto",
+                  "fecha_limite",
+                  "es_micro"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      }
+    },
+    "ejemplo_entrada": {
+      "texto": "pagar luz\nmandarle a Ana las fotos del local de Kabah hoy\nbuscar dentista\nver serie nueva\nconfirmar la junta del viernes con el dueño de la bodega\ncomprar regalo de cumple de mamá (es el 20)",
+      "fecha_hoy": "2026-12-10",
+      "dia_semana": "jueves",
+      "zona_horaria": "America/Cancun",
+      "proyectos": [
+        {
+          "nombre": "Local para Ana",
+          "area": "trabajo"
+        },
+        {
+          "nombre": "Bodega Norte",
+          "area": "trabajo"
+        },
+        {
+          "nombre": "Casa",
+          "area": "personal"
+        }
+      ],
+      "proyecto_elegido": null
+    },
+    "ejemplo_salida": {
+      "items": [
+        {
+          "titulo": "Mandar a Ana las fotos del local",
+          "primer_paso": "Abrir la galería y elegir 5 fotos del local de Kabah",
+          "cuadrante": "ui",
+          "proyecto": "Local para Ana",
+          "fecha_limite": "2026-12-10",
+          "es_micro": true
+        },
+        {
+          "titulo": "Pagar el recibo de luz",
+          "primer_paso": "Abrir la app del banco y buscar el pago de CFE",
+          "cuadrante": "in",
+          "proyecto": "Casa",
+          "fecha_limite": null,
+          "es_micro": true
+        },
+        {
+          "titulo": "Confirmar la junta con el dueño",
+          "primer_paso": "Abrir el chat del dueño de la bodega y escribir la hora",
+          "cuadrante": "in",
+          "proyecto": "Bodega Norte",
+          "fecha_limite": "2026-12-11",
+          "es_micro": true
+        },
+        {
+          "titulo": "Buscar dentista",
+          "primer_paso": "Escribir en Google 'dentista cerca de mí' y guardar 2 teléfonos",
+          "cuadrante": "in",
+          "proyecto": null,
+          "fecha_limite": null,
+          "es_micro": false
+        },
+        {
+          "titulo": "Comprar el regalo de mamá",
+          "primer_paso": "Anotar 3 ideas de regalo en el celular",
+          "cuadrante": "in",
+          "proyecto": null,
+          "fecha_limite": "2026-12-20",
+          "es_micro": false
+        },
+        {
+          "titulo": "Ver la serie nueva",
+          "primer_paso": "Agregar la serie a Mi lista",
+          "cuadrante": "nn",
+          "proyecto": null,
+          "fecha_limite": null,
+          "es_micro": true
+        }
+      ]
+    }
   },
   "whisper": {
     "modelo": "whisper-1",

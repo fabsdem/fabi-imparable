@@ -10,6 +10,7 @@ export interface UserSettings {
   ultima_nota_message_id?: string | null;
   ultima_nota_at?: string | null;
   ultimo_proyecto_id?: string | null;
+  ultima_tarea_id?: string | null;
   display_name: string | null;
   timezone: string;
   morning_briefing_time: string;
@@ -49,7 +50,12 @@ export interface Task {
   recordatorio_borrador: string | null;
   recordatorios_enviados: number;
   veces_pospuesta: number;
+  /** Migración 0008: matriz urgente/importante */
+  cuadrante?: Cuadrante | null;
 }
+
+/** ui = urgente e importante · in = importante, poco urgente · un = urgente, poco importante · nn = ninguno */
+export type Cuadrante = 'ui' | 'in' | 'un' | 'nn';
 
 export interface IncomingMessage {
   id: string;

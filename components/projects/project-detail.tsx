@@ -8,8 +8,137 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
-import type { OpcionEstado, ProjectDetail, ProjectOption } from '@/lib/dashboard/types';
+import type { Area, DashTask, OpcionEstado, Project, ProjectDetail, ProjectOption } from '@/lib/dashboard/types';
 import { daysSince, getApi } from '@/lib/dashboard/use-dashboard';
+import { CUADRANTES, CUADRANTE_CORTO, cuadranteDe, tagOf } from '@/lib/matrix';
+import type { Cuadrante } from '@/lib/types';
+import { ImportanceBadge } from '@/components/dashboard/projects-panel';
+
+type EstadoTabla = 'backlog' | 'hoy' | 'esperando' | 'hecha';
+const ESTADOS_TAREA: { value: EstadoTabla; label: string }[] = [
+  { value: 'backlog', label: 'Por hacer' },
+  { value: 'hoy', label: 'En Musts de hoy' },
+  { value: 'esperando', label: 'Esperando a alguien' },
+  { value: 'hecha', label: 'Hecha' },
+];
+const ORDEN_TAREA: Record<string, number> = { hoy: 0, backlog: 1, esperando: 2, hecha: 3 };
+
+/** Fila de la tabla del proyecto: tarea · estado · cuadrante · fecha (todo se cambia con un toque). */
+function TaskRow({ t, onChanged }: { t: DashTask; onChanged: () => void }) {
+  const api = getApi();
+  const hecha = t.estado === 'hecha';
+
+  async function estado(v: EstadoTabla) {
+    try {
+      if (v === 'hecha') { await api.completeTask(t.id); toast.success('¡Hecha! Un paso menos.'); }
+      else if (v === 'hoy') {
+        const slot = await api.promoteTask(t.id);
+        toast(slot ? `Subió a tus Musts, lugar ${slot}.` : 'Tus Musts ya tienen 3. Termina o pospón una primero.');
+      } else await api.updateTask(t.id, { estado: v });
+      onChanged();
+    } catch (e) { toast.error((e as Error).message); }
+  }
+  async function patch(p: Parameters<typeof api.updateTask>[1]) {
+    try { await api.updateTask(t.id, p); onChanged(); } catch (e) { toast.error((e as Error).message); }
+  }
+
+  return (
+    <tr className={cn('border-t align-top', hecha && 'opacity-55')}>
+      <td className="py-2 pl-4 pr-2">
+        <p className={cn('text-sm leading-snug', hecha && 'line-through')}>{t.titulo}</p>
+        {t.estado === 'esperando' && (
+          <p className="text-xs text-muted-foreground">
+            ⏳ {t.contacto_nombre ?? 'esperando'} · {daysSince(t.esperando_desde) === 0 ? 'hoy' : `${daysSince(t.esperando_desde)} d`}
+            {t.contacto_respondio_at && <span className="text-primary"> · respondió</span>}
+          </p>
+        )}
+      </td>
+      <td className="px-1 py-1.5">
+        <NativeSelect value={t.estado} onChange={(e) => estado(e.target.value as EstadoTabla)} aria-label={`Estado de ${t.titulo}`} className="h-8 w-full min-w-28 px-2 text-xs" disabled={hecha}>
+          {ESTADOS_TAREA.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </NativeSelect>
+      </td>
+      <td className="px-1 py-1.5">
+        <NativeSelect value={cuadranteDe(t)} onChange={(e) => patch({ cuadrante: e.target.value as Cuadrante })} aria-label={`Importancia de ${t.titulo}`} className="h-8 w-full min-w-28 px-2 text-xs" disabled={hecha}>
+          {CUADRANTES.map((c) => <option key={c.id} value={c.id}>{CUADRANTE_CORTO[c.id]}</option>)}
+        </NativeSelect>
+      </td>
+      <td className="py-1.5 pl-1 pr-4">
+        <input
+          type="date" value={t.fecha_limite ?? ''} onChange={(e) => patch({ fecha_limite: e.target.value || null })}
+          aria-label={`Fecha de ${t.titulo}`} disabled={hecha}
+          className="h-8 w-full min-w-32 rounded-md border bg-background px-2 text-xs text-muted-foreground [color-scheme:dark]"
+        />
+      </td>
+    </tr>
+  );
+}
+
+function TasksTable({ tasks, projectId, tag, onChanged }: { tasks: DashTask[]; projectId: string; tag: string; onChanged: () => void }) {
+  const [nueva, setNueva] = useState('');
+  const [verHechas, setVerHechas] = useState(false);
+  const abiertas = tasks.filter((t) => t.estado !== 'hecha')
+    .sort((a, b) => ORDEN_TAREA[a.estado] - ORDEN_TAREA[b.estado] || a.created_at.localeCompare(b.created_at));
+  const hechas = tasks.filter((t) => t.estado === 'hecha');
+
+  async function agregar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!nueva.trim()) return;
+    try { await getApi().addProjectStep(projectId, nueva.trim()); setNueva(''); onChanged(); } catch (err) { toast.error((err as Error).message); }
+  }
+
+  return (
+    <section aria-labelledby="tareas-title" className="flex flex-col gap-2">
+      <h2 id="tareas-title" className="text-lg font-semibold">
+        Tareas <span className="text-sm font-normal text-muted-foreground tabular-nums">{abiertas.length}{hechas.length > 0 && ` · ${hechas.length} hechas`}</span>
+      </h2>
+      <div className="overflow-x-auto rounded-xl border bg-card">
+        <table className="w-full min-w-[34rem] text-left">
+          <thead className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th className="py-2 pl-4 pr-2 font-medium">Tarea</th>
+              <th className="px-1 py-2 font-medium">Estado</th>
+              <th className="px-1 py-2 font-medium">Matriz</th>
+              <th className="py-2 pl-1 pr-4 font-medium">Fecha</th>
+            </tr>
+          </thead>
+          <tbody>
+            {abiertas.map((t) => <TaskRow key={t.id} t={t} onChanged={onChanged} />)}
+            {verHechas && hechas.map((t) => <TaskRow key={t.id} t={t} onChanged={onChanged} />)}
+            {abiertas.length === 0 && !verHechas && (
+              <tr className="border-t"><td colSpan={4} className="px-4 py-3 text-sm text-muted-foreground">Sin tareas abiertas.</td></tr>
+            )}
+          </tbody>
+        </table>
+        <form onSubmit={agregar} className="flex gap-2 border-t p-2">
+          <Input value={nueva} onChange={(e) => setNueva(e.target.value)} placeholder="Agregar tarea (algo de menos de 5 minutos)" aria-label="Nueva tarea" maxLength={200} className="h-9 border-0 bg-transparent" />
+          <Button type="submit" size="sm" variant="secondary" disabled={!nueva.trim()}><Plus /> Agregar</Button>
+        </form>
+      </div>
+      {hechas.length > 0 && (
+        <Button size="sm" variant="link" className="self-start px-0" onClick={() => setVerHechas((v) => !v)}>
+          {verHechas ? 'Ocultar hechas' : `Ver hechas (${hechas.length})`}
+        </Button>
+      )}
+      <p className="text-xs text-muted-foreground">
+        En WhatsApp: escribe &quot;{tag} llamar a Luis&quot; para guardar una tarea aquí, o &quot;mover a {tag}&quot; justo después de guardarla.
+      </p>
+    </section>
+  );
+}
+
+function AreaSelect({ p }: { p: Project }) {
+  async function change(area: Area) {
+    try { await getApi().updateProject(p.id, { area }); toast(area === 'trabajo' ? 'Movido a Trabajo · CREX.' : 'Movido a Personal.'); }
+    catch (e) { toast.error((e as Error).message); }
+  }
+  return (
+    <NativeSelect value={p.area ?? 'personal'} onChange={(e) => change(e.target.value as Area)} aria-label="Área" className="h-7 w-auto px-2 text-xs">
+      <option value="trabajo">Trabajo · CREX</option>
+      <option value="personal">Personal</option>
+    </NativeSelect>
+  );
+}
 
 const ESTADOS: { value: OpcionEstado; label: string }[] = [
   { value: 'por_contactar', label: 'Por contactar' },
@@ -92,13 +221,16 @@ export function ProjectDetailPage({ id }: { id: string }) {
   if (!d) return <div className="flex h-dvh items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
 
   const { project: p, opciones, tasks } = d;
-  // Un solo siguiente paso visible (lo que está en Hoy primero)
+  // Un solo siguiente paso visible: lo que está en Musts primero, luego lo urgente e importante
+  const rango: Record<Cuadrante, number> = { ui: 0, in: 1, un: 2, nn: 3 };
   const pasos = tasks.filter((t) => t.estado === 'hoy' || t.estado === 'backlog')
-    .sort((a, b) => (a.estado === 'hoy' ? -1 : 0) - (b.estado === 'hoy' ? -1 : 0));
+    .sort((a, b) => (a.estado === 'hoy' ? 0 : 1) - (b.estado === 'hoy' ? 0 : 1)
+      || rango[cuadranteDe(a)] - rango[cuadranteDe(b)] || a.created_at.localeCompare(b.created_at));
   const siguiente = pasos[0] ?? null;
-  const esperando = tasks.filter((t) => t.estado === 'esperando');
   const visibles = opciones.filter((o) => o.estado !== 'descartado').sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || a.numero - b.numero);
   const descartadas = opciones.filter((o) => o.estado === 'descartado');
+  // Opciones solo para proyectos de búsqueda (ej. locales); los demás ven solo sus tareas
+  const conOpciones = opciones.length > 0 || !!p.ultima_busqueda_at || !!p.plantilla_nombre;
 
   async function buscar() {
     setBuscando(true);
@@ -116,7 +248,7 @@ export function ProjectDetailPage({ id }: { id: string }) {
     if (!siguiente) return;
     try {
       const slot = await api.promoteTask(siguiente.id);
-      toast(slot ? `Subió a Hoy, lugar ${slot}.` : 'Hoy ya tiene 3. Termina o pospón una primero.');
+      toast(slot ? `Subió a tus Musts, lugar ${slot}.` : 'Tus Musts ya tienen 3. Termina o pospón una primero.');
       await load();
     } catch (e) { toast.error((e as Error).message); }
   }
@@ -136,6 +268,15 @@ export function ProjectDetailPage({ id }: { id: string }) {
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} /> {p.nombre}
           </h1>
           {p.resumen && <p className="text-sm text-muted-foreground">{p.resumen}</p>}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <ImportanceBadge id={p.id} importancia={p.importancia ?? 'media'} />
+            <AreaSelect p={p} />
+            {p.ultimo_movimiento_at && (
+              <span className={cn('text-xs', daysSince(p.ultimo_movimiento_at) >= 7 ? 'text-warning' : 'text-muted-foreground')}>
+                Último movimiento: {daysSince(p.ultimo_movimiento_at) === 0 ? 'hoy' : `hace ${daysSince(p.ultimo_movimiento_at)} d`}
+              </span>
+            )}
+          </div>
         </div>
       </header>
 
@@ -163,8 +304,8 @@ export function ProjectDetailPage({ id }: { id: string }) {
             <div className="flex gap-2">
               <Button size="sm" onClick={hecho}><Check /> Hecho</Button>
               {siguiente.estado === 'hoy'
-                ? <span className="self-center text-xs text-muted-foreground">Está en tu Hoy</span>
-                : <Button size="sm" variant="secondary" onClick={aHoy}><ArrowUp /> Subir a Hoy</Button>}
+                ? <span className="self-center text-xs text-muted-foreground">Está en tus Musts de hoy</span>
+                : <Button size="sm" variant="secondary" onClick={aHoy}><ArrowUp /> Subir a Musts</Button>}
             </div>
           </div>
         ) : (
@@ -173,18 +314,15 @@ export function ProjectDetailPage({ id }: { id: string }) {
             <Button type="submit" variant="secondary" disabled={!paso.trim()}><Plus /> Agregar</Button>
           </form>
         )}
-        {esperando.length > 0 && (
-          <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
-            {esperando.map((t) => (
-              <li key={t.id}>
-                ⏳ {t.contacto_nombre ?? t.titulo} · {daysSince(t.esperando_desde) === 0 ? 'hoy' : `${daysSince(t.esperando_desde)} d`}
-                {t.contacto_respondio_at && <span className="text-primary"> · respondió</span>}
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
+      <TasksTable tasks={tasks} projectId={id} tag={tagOf(p.nombre)} onChanged={load} />
+
+      {!conOpciones ? (
+        <Button size="sm" variant="ghost" className="self-start text-muted-foreground" onClick={buscar} disabled={buscando}>
+          {buscando ? <Loader2 className="animate-spin" /> : <Search />} {buscando ? 'Buscando… (hasta 1 min)' : 'Buscar opciones en internet para este proyecto'}
+        </Button>
+      ) : (
       <section aria-labelledby="opciones-title" className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h2 id="opciones-title" className="text-lg font-semibold">
@@ -219,6 +357,7 @@ export function ProjectDetailPage({ id }: { id: string }) {
           En WhatsApp responde &quot;contacta 1 2&quot; para preparar mensajes. Nada se envía sin tu ok.
         </p>
       </section>
+      )}
 
       {p.origen_texto && (
         <details className="text-sm text-muted-foreground">

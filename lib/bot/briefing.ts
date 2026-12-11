@@ -5,6 +5,7 @@ import type { Task, UserCtx } from '@/lib/types';
 import { lowEnergyActive, pickMicroTask, promoteToToday, todayOccupied, todayTasks } from './db';
 import { briefingEsValido, briefingFallback } from './format';
 import { sendBot } from './send';
+import { DIAS_PROYECTO_QUIETO } from '@/lib/matrix';
 
 const db = () => supabaseAdmin();
 
@@ -86,6 +87,36 @@ export async function buildBriefingInput(ctx: UserCtx): Promise<BriefingInput> {
   };
 }
 
+export interface ProyectoQuieto { nombre: string; dias: number; paso: string | null }
+
+/** Líneas del aviso de proyectos importantes que llevan 7+ días sin moverse (máx. 2, sin culpa). */
+export function staleProjectsLines(quietos: ProyectoQuieto[]): string[] {
+  return quietos
+    .filter((q) => q.dias >= DIAS_PROYECTO_QUIETO)
+    .sort((a, b) => b.dias - a.dias)
+    .slice(0, 2)
+    .map((q) => `📁 ${q.nombre} lleva ${q.dias} días quieto.${q.paso ? ` Paso: ${q.paso}` : ' Elige un paso pequeño en la app.'}`);
+}
+
+/** Proyectos con importancia alta sin movimiento en 7+ días, con su siguiente paso. */
+export async function staleProjects(ctx: UserCtx, now = new Date()): Promise<ProyectoQuieto[]> {
+  const limite = new Date(now.getTime() - DIAS_PROYECTO_QUIETO * 864e5).toISOString();
+  const { data: projs } = await db().from('projects').select('id, nombre, ultimo_movimiento_at')
+    .eq('user_id', ctx.userId).eq('archivado', false).eq('importancia', 'alta')
+    .lt('ultimo_movimiento_at', limite).limit(5);
+  const out: ProyectoQuieto[] = [];
+  for (const p of projs ?? []) {
+    const { data: t } = await db().from('tasks').select('titulo, primer_paso')
+      .eq('project_id', p.id).in('estado', ['hoy', 'backlog']).order('created_at').limit(1).maybeSingle();
+    out.push({
+      nombre: p.nombre as string,
+      dias: Math.floor((now.getTime() - new Date(p.ultimo_movimiento_at as string).getTime()) / 864e5),
+      paso: t ? (t.primer_paso as string | null) ?? (t.titulo as string) : null,
+    });
+  }
+  return out;
+}
+
 /** Flujo 3: arma y envía el resumen matutino. Devuelve false si ya se había enviado hoy. */
 export async function sendMorningBriefing(ctx: UserCtx): Promise<boolean> {
   const previo = ctx.settings.ultimo_briefing_fecha;
@@ -109,6 +140,14 @@ export async function sendMorningBriefing(ctx: UserCtx): Promise<boolean> {
     } catch (err) {
       console.error('[briefing] IA falló, uso plantilla', err);
       mensaje = briefingFallback(input);
+    }
+
+    // El aviso de proyectos quietos se agrega en código (no depende de la IA)
+    try {
+      const quietos = staleProjectsLines(await staleProjects(ctx));
+      if (quietos.length) mensaje = `${mensaje.trimEnd()}\n\n${quietos.join('\n')}`;
+    } catch (err) {
+      console.error('[briefing] proyectos quietos', err);
     }
 
     await sendBot(ctx, mensaje);

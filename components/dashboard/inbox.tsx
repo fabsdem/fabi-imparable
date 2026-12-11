@@ -19,7 +19,7 @@ function hace(iso: string) {
   return `hace ${Math.round(h / 24)} d`;
 }
 
-function InboxCard({ item }: { item: InboxItem }) {
+function InboxCard({ item, vertical = false }: { item: InboxItem; vertical?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.borrador ?? '');
   const [busy, setBusy] = useState<string | null>(null);
@@ -42,7 +42,7 @@ function InboxCard({ item }: { item: InboxItem }) {
   }
 
   return (
-    <article className={cn('flex w-full flex-col gap-3 rounded-xl border bg-card p-4 transition-all duration-300 md:w-[22rem] md:shrink-0', leaving && 'scale-95 opacity-0')}>
+    <article className={cn('flex w-full flex-col gap-3 rounded-xl border bg-card p-4 transition-all duration-300', !vertical && 'md:w-[22rem] md:shrink-0', leaving && 'scale-95 opacity-0')}>
       <header className="flex items-center gap-2">
         {item.prioridad === 'alta' && <span className="size-2 rounded-full bg-warning" aria-label="Prioridad alta" />}
         {nuevo && <UserPlus className="size-4 shrink-0 text-primary" aria-label="Contacto nuevo" />}
@@ -116,18 +116,18 @@ function InboxCard({ item }: { item: InboxItem }) {
   );
 }
 
-export function InboxSection({ items }: { items: InboxItem[] }) {
+export function InboxSection({ items, vertical = false }: { items: InboxItem[]; vertical?: boolean }) {
   return (
     <section aria-labelledby="buzon-title" className="flex flex-col gap-3">
       <header className="flex items-baseline gap-2">
-        <h2 id="buzon-title" className="text-lg font-semibold">Buzón de aprobación</h2>
+        <h2 id="buzon-title" className="text-lg font-semibold">{vertical ? 'Buzón' : 'Buzón de aprobación'}</h2>
         {items.length > 0 && <span className="text-sm text-muted-foreground tabular-nums">{items.length}</span>}
       </header>
       {items.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><Inbox className="size-4" /> Nada por responder. Todo en orden.</p>
       ) : (
-        <div className="-mx-4 flex flex-col gap-3 px-4 md:flex-row md:overflow-x-auto md:pb-2">
-          {items.map((i) => <InboxCard key={i.id} item={i} />)}
+        <div className={vertical ? 'flex flex-col gap-3' : '-mx-4 flex flex-col gap-3 px-4 md:flex-row md:overflow-x-auto md:pb-2'}>
+          {items.map((i) => <InboxCard key={i.id} item={i} vertical={vertical} />)}
         </div>
       )}
     </section>

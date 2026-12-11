@@ -5,6 +5,7 @@ import { pickMicroTask, todayTasks } from './db';
 import { formatTop3, validacionPositiva } from './format';
 import { discardInbox, PLACEHOLDER, sendInboxReply } from './replies';
 import type { IncomingMessage } from '@/lib/types';
+import { moveLastTask } from './brain-drop';
 import { contactOptions, createProjectFromMessage, recentNote, runProjectSearch, searchSummary } from './project';
 
 const db = () => supabaseAdmin();
@@ -110,6 +111,9 @@ export async function runCommand(ctx: UserCtx, cmd: Command): Promise<string> {
       if (!projectId) return 'Primero crea un proyecto con "búscalo" para tener opciones numeradas.';
       return contactOptions(ctx, projectId, cmd.nums, 'whatsapp');
     }
+
+    case 'move':
+      return moveLastTask(ctx, cmd.tag);
 
     case 'list': {
       const tasks = await todayTasks(ctx);
