@@ -29,6 +29,16 @@ export async function GET(req: Request) {
 
   try {
     const st = await lineClient(s, empresa ? 'empresa' : 'personal').getStatus();
+    // Una copia del puente en Railway puede traer la sesión del número personal: no es la empresa
+    const numero = (j?: string | null) => (j ?? '').split('@')[0].split(':')[0];
+    if (empresa && st.ownerJid && numero(st.ownerJid) && [s.wa_own_jid, s.wa_own_lid].some((o) => numero(o) === numero(st.ownerJid))) {
+      const patch = { wa_empresa_estado: 'desconectado', wa_empresa_own_jid: null, wa_empresa_own_lid: null };
+      await supabaseAdmin().from('user_settings').update(patch).eq('user_id', userId);
+      return NextResponse.json({
+        ok: true, estado: 'desconectado',
+        motivo: 'El puente de la empresa tiene tu número PERSONAL (se copió al duplicarlo). En Railway borra el volumen de la copia, agrégale uno nuevo en /local y vuelve a tocar Conectar.',
+      });
+    }
     const patch: Record<string, string> = {};
     if (st.estado !== estadoActual) patch[campoEstado] = st.estado;
     if (st.ownerJid) {

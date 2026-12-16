@@ -178,7 +178,13 @@ export function wahaClient(session: string, conn?: { url: string; key: string })
       const res = await fetch(`${base}/api/${encodeURIComponent(session)}/auth/qr?format=image`, {
         headers: { ...headers, Accept: 'application/json' }, cache: 'no-store',
       });
-      if (res.status === 422 || res.status === 400) return { connected: true };
+      if (res.status === 422 || res.status === 400) {
+        // 422 también sale mientras la sesión arranca: solo decimos "conectado" si de verdad lo está
+        const st = await fetch(`${base}/api/sessions/${encodeURIComponent(session)}`, { headers, cache: 'no-store' });
+        const sb: Any = await st.json().catch(() => null);
+        if (sb?.status === 'WORKING') return { connected: true };
+        throw new WhatsAppError('El WhatsApp se está preparando. Espera unos segundos y vuelve a tocar Mostrar QR.', 425, sb);
+      }
       const body: Any = await res.json().catch(() => null);
       if (!res.ok || !body?.data) throw new WhatsAppError(`WAHA QR respondió ${res.status}`, res.status, body);
       return { qrBase64: `data:${body.mimetype ?? 'image/png'};base64,${body.data}` };
