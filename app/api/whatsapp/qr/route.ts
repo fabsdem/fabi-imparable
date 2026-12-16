@@ -24,6 +24,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, ...qr });
   } catch (err) {
     console.error('[qr]', err);
+    if ((err as { status?: number }).status === 425) {
+      return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 409 });
+    }
     return NextResponse.json({ ok: false, error: 'No pude hablar con el puente de WhatsApp. ¿Está encendido?' }, { status: 502 });
   }
 }
