@@ -22,6 +22,8 @@ export interface WaMessageEvent {
   image?: { mimeType: string; base64?: string; url?: string };
   /** JID de la cuenta conectada, si el proveedor lo informa */
   ownerJid?: string;
+  /** 'empresa' si la sesión trae metadata fabi.linea=empresa */
+  lineaMeta?: 'empresa';
   timestamp: Date;
 }
 
@@ -31,6 +33,8 @@ export interface WaConnectionEvent {
   instance: string;
   estado: 'conectado' | 'desconectado' | 'esperando_qr';
   ownerJid?: string;
+  /** 'empresa' si la sesión trae metadata fabi.linea=empresa */
+  lineaMeta?: 'empresa';
 }
 
 export type WaEvent = WaMessageEvent | WaConnectionEvent;
@@ -66,6 +70,8 @@ export interface WhatsAppClient {
   checkNumber(phoneDigits: string): Promise<{ exists: boolean; chatId: string | null }>;
   /** Pregunta al puente el estado real de la sesión (no depende del webhook) */
   getStatus(): Promise<WaStatus>;
+  /** Crea la sesión (con store, webhook y metadata) si no existe, o la arranca si está detenida. Solo WAHA. */
+  ensureSession?(opts: { webhookUrl: string; webhookSecret: string; metadata: Record<string, string> }): Promise<void>;
 }
 
 export interface WaStatus {

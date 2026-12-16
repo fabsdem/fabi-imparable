@@ -90,13 +90,15 @@ function WhatsAppQr({ estado, linea = 'personal' }: { estado: string; linea?: 'p
   );
 }
 
-/** Segundo WhatsApp: el de la empresa, para escribir a los brokers. Es otro servicio WAHA en Railway. */
+/** Segundo WhatsApp: el de la empresa, para escribir a los brokers. Es una copia del puente en Railway. */
 function WhatsAppEmpresa({ s, reload }: { s: UserSettings; reload: () => Promise<void> }) {
   const api = getApi();
-  const [instancia, setInstancia] = useState(s.wa_empresa_instance ?? 'default');
+  const [url, setUrl] = useState(s.wa_empresa_url ?? '');
   const [motivo, setMotivo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [conectando, setConectando] = useState(false);
   const estado = s.wa_empresa_estado ?? 'desconectado';
+  const listo = !!s.wa_empresa_url && !!s.wa_empresa_instance;
 
   async function revisar() {
     setBusy(true);
@@ -104,31 +106,45 @@ function WhatsAppEmpresa({ s, reload }: { s: UserSettings; reload: () => Promise
     catch { /* se queda el estado guardado */ } finally { setBusy(false); }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (s.wa_empresa_instance) revisar(); }, []);
+  useEffect(() => { if (listo) revisar(); }, []);
+  // Mientras esperas escanear el QR, reviso cada 8 s para que cambie solo a "Conectado"
+  useEffect(() => {
+    if (!listo || estado === 'conectado') return;
+    const id = setInterval(revisar, 8_000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listo, estado]);
 
-  async function guardar() {
-    try { await api.updateSettings({ wa_empresa_instance: instancia.trim() || null }); toast.success('Guardado.'); revisar(); }
-    catch (e) { toast.error((e as Error).message); }
+  async function conectar() {
+    setConectando(true);
+    try { await api.conectarEmpresa(url); toast.success('Listo. Ahora escanea el QR con el teléfono de la empresa.'); await revisar(); }
+    catch (e) { toast.error((e as Error).message, { duration: 10000 }); } finally { setConectando(false); }
   }
 
   return (
     <Section title="WhatsApp de la empresa" description="Para escribirles a los brokers y seguir el estatus de cada espacio. Tus notas siguen en tu WhatsApp personal.">
       <div className="flex items-center gap-2 text-sm">
         Estado: {estado === 'conectado' ? <Badge>Conectado</Badge> : estado === 'esperando_qr' ? <Badge variant="warning">Esperando QR</Badge> : <Badge variant="destructive">Desconectado</Badge>}
-        {s.wa_empresa_instance && (
+        {listo && (
           <Button size="sm" variant="ghost" onClick={revisar} disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <RotateCcw />} Revisar
           </Button>
         )}
       </div>
       {motivo && <p className="text-sm text-warning">{motivo}</p>}
-      <div className="flex items-end gap-2">
-        <Row label="Nombre de la sesión en el segundo WAHA" htmlFor="inst-emp" hint='Normalmente "default".'>
-          <Input id="inst-emp" value={instancia} onChange={(e) => setInstancia(e.target.value)} />
-        </Row>
-        <Button variant="secondary" onClick={guardar}>Guardar</Button>
-      </div>
-      {s.wa_empresa_instance && estado !== 'conectado' && <WhatsAppQr estado={estado} linea="empresa" />}
+      {estado !== 'conectado' && (
+        <>
+          <div className="flex items-end gap-2">
+            <Row label="Dirección del puente de la empresa" htmlFor="url-emp" hint="La copias de Railway: algo como waha-empresa.up.railway.app">
+              <Input id="url-emp" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="waha-empresa.up.railway.app" inputMode="url" autoCapitalize="off" autoCorrect="off" />
+            </Row>
+            <Button onClick={conectar} disabled={conectando || !url.trim()}>
+              {conectando ? <Loader2 className="animate-spin" /> : <QrCode />} Conectar
+            </Button>
+          </div>
+          {listo && <WhatsAppQr estado={estado} linea="empresa" />}
+        </>
+      )}
       <p className="text-xs text-muted-foreground">
         Cuando está conectado, los primeros mensajes a brokers y números nuevos salen desde este WhatsApp (siempre con tu OK en el Buzón).
       </p>

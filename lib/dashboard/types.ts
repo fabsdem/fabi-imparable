@@ -163,6 +163,8 @@ export interface DashboardApi {
   /** Consulta el estado real de WhatsApp en el puente y lo guarda */
   syncWhatsApp(linea?: Linea): Promise<{ estado: UserSettings['wa_estado']; motivo: string | null }>;
   getQrLinea(linea: Linea): Promise<{ qrBase64: string } | { connected: true }>;
+  /** Guarda la dirección del puente de la empresa y prepara su sesión */
+  conectarEmpresa(url: string): Promise<void>;
   /** Revisa el historial de WhatsApp (últimos 30 días) y crea pendientes no urgentes */
   scanHistory(): Promise<{ chatsRevisados: number; pendientesCreados: number }>;
   lastHistoryScan(): Promise<HistoryScan | null>;

@@ -91,7 +91,7 @@ Reenvía a tu chat propio un mensaje (ej. un cliente que busca local) y escribe 
 - **Cuenta → proyectos → tareas.** Página `/cuentas/[id]`: proyectos de la cuenta, nuevo proyecto (por nombre o pegando un mensaje) y tareas de la cuenta.
 - **Proyecto:** Siguiente paso → **Búsqueda de espacios** (cada opción con su broker, si está disponible, su última respuesta y días esperando) → **Presentación** (solo opciones "Interesa" **y** confirmadas disponibles; "Copiar lista").
 - **Disponibilidad:** cuando un broker contesta, la app sugiere sí/no ("Parece decir… Confirmar"); tú confirmas.
-- **Dos WhatsApp:** el personal para notas y el bot; el de la empresa (2º WAHA, `?linea=empresa`) para escribir a brokers y contactos nuevos.
+- **Dos WhatsApp:** el personal para notas y el bot; el de la empresa (copia del WAHA en Railway) para escribir a brokers y contactos nuevos. Se conecta desde Ajustes pegando la dirección de la copia: la app crea la sesión con historial, webhook `?linea=empresa` y metadata `fabi.linea=empresa` (`app/api/whatsapp/empresa`).
 - **WhatsApp:** `#heineken tarea` guarda en la cuenta (o en su único proyecto).
 - **Código:** `lib/cuentas.ts`, `components/dashboard/cuentas.tsx`, `components/cuentas/`, `app/cuentas/[id]/`, migración `0009_cuentas.sql`.
 
@@ -116,7 +116,8 @@ supabase/migrations/0006_contactar.sql   Plantillas de preguntas y primeros mens
 supabase/migrations/0007_proyectos.sql   Proyectos desde un mensaje: ficha, opciones y última nota
 supabase/migrations/0008_matriz_y_proyectos.sql   Matriz urgente/importante, Trabajo/Personal, importancia y último movimiento
 supabase/migrations/0009_cuentas.sql   Cuentas, etapas de proyecto, disponibilidad de opciones y WhatsApp de la empresa
-tests/             108 pruebas (vitest)
+supabase/migrations/0010_empresa_desde_ajustes.sql   Dirección del puente de la empresa guardada desde Ajustes
+tests/             112 pruebas (vitest)
 app/api/capture/route.ts             Captura rápida desde el dashboard
 app/api/whatsapp/qr/route.ts         QR para Ajustes
 ```

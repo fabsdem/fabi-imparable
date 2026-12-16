@@ -31,10 +31,12 @@ export function parseWahaWebhook(body: Any): WaEvent | null {
   const event = String(body.event ?? '');
   const instance = String(body.session ?? '');
   const ownerJid: string | undefined = body.me?.id ?? undefined;
+  // La sesión de la empresa se crea con metadata {"fabi.linea": "empresa"} y WAHA la repite en cada webhook
+  const lineaMeta = body.metadata?.['fabi.linea'] === 'empresa' ? 'empresa' as const : undefined;
 
   if (event === 'session.status') {
     const { estado } = wahaEstado(body.payload?.status);
-    return { type: 'connection', provider: 'waha', instance, estado, ownerJid };
+    return { type: 'connection', provider: 'waha', instance, estado, ownerJid, lineaMeta };
   }
   if (event !== 'message' && event !== 'message.any') return null;
 
@@ -67,6 +69,7 @@ export function parseWahaWebhook(body: Any): WaEvent | null {
     audio: isAudio ? { mimeType: mime || 'audio/ogg', url: p.media?.url ?? undefined } : undefined,
     image: isImage ? { mimeType: mime, url: p.media?.url ?? undefined } : undefined,
     ownerJid,
+    lineaMeta,
     timestamp: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : new Date(),
   };
 }
@@ -111,6 +114,8 @@ export function wahaClient(session: string, conn?: { url: string; key: string })
   const headers = { 'Content-Type': 'application/json', 'X-Api-Key': key };
 
   async function media(url: string): Promise<Buffer> {
+    // Un puente copiado puede traer el WAHA_BASE_URL del original: pedimos el archivo a este puente
+    if (conn) { try { const u = new URL(url); url = base + u.pathname + u.search; } catch { /* se usa tal cual */ } }
     const res = await fetch(url, { headers: { 'X-Api-Key': key }, cache: 'no-store' });
     if (!res.ok) throw new WhatsAppError(`WAHA media respondió ${res.status}`, res.status);
     return Buffer.from(await res.arrayBuffer());
@@ -177,6 +182,37 @@ export function wahaClient(session: string, conn?: { url: string; key: string })
       const body: Any = await res.json().catch(() => null);
       if (!res.ok || !body?.data) throw new WhatsAppError(`WAHA QR respondió ${res.status}`, res.status, body);
       return { qrBase64: `data:${body.mimetype ?? 'image/png'};base64,${body.data}` };
+    },
+
+    async ensureSession(opts) {
+      const url = `${base}/api/sessions/${encodeURIComponent(session)}`;
+      const res = await fetch(url, { headers, cache: 'no-store' });
+      if (res.status === 404) {
+        const crear = await fetch(`${base}/api/sessions`, {
+          method: 'POST', headers, cache: 'no-store',
+          body: JSON.stringify({
+            name: session,
+            start: true,
+            config: {
+              metadata: opts.metadata,
+              noweb: { store: { enabled: true, fullSync: false } },
+              webhooks: [{
+                url: opts.webhookUrl,
+                events: ['message.any', 'session.status'],
+                customHeaders: [{ name: 'Authorization', value: `Bearer ${opts.webhookSecret}` }],
+              }],
+            },
+          }),
+        });
+        if (!crear.ok) throw new WhatsAppError(`WAHA crear sesión respondió ${crear.status}`, crear.status, await crear.json().catch(() => null));
+        return;
+      }
+      const body: Any = await res.json().catch(() => null);
+      if (!res.ok) throw new WhatsAppError(`WAHA sesión respondió ${res.status}`, res.status, body);
+      if (body?.status === 'STOPPED' || body?.status === 'FAILED') {
+        const start = await fetch(`${url}/start`, { method: 'POST', headers, cache: 'no-store' });
+        if (!start.ok) throw new WhatsAppError(`WAHA iniciar sesión respondió ${start.status}`, start.status);
+      }
     },
 
     async getStatus(): Promise<WaStatus> {

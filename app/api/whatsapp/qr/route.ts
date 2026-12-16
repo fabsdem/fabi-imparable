@@ -14,10 +14,10 @@ export async function GET(req: Request) {
   const ctx = await loadCtxByUser(userId);
   const instancia = empresa ? ctx.settings.wa_empresa_instance : ctx.settings.wa_instance_name;
   if (!instancia) {
-    return NextResponse.json({ ok: false, error: 'Primero guarda el nombre de la sesión.' }, { status: 422 });
+    return NextResponse.json({ ok: false, error: empresa ? 'Primero pega la dirección del puente de la empresa y dale Conectar.' : 'Primero guarda el nombre de la sesión.' }, { status: 422 });
   }
   if (empresa && !empresaConfigurada(ctx.settings)) {
-    return NextResponse.json({ ok: false, error: 'Falta WAHA_EMPRESA_API_URL en Vercel.' }, { status: 422 });
+    return NextResponse.json({ ok: false, error: 'Primero pega la dirección del puente de la empresa y dale Conectar.' }, { status: 422 });
   }
   try {
     const qr = await lineClient(ctx.settings, empresa ? 'empresa' : 'personal').getQr();
