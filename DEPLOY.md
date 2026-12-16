@@ -65,6 +65,7 @@ Recomiendo **WAHA con el motor NOWEB**: es una sola pieza, gasta menos memoria y
    7. `supabase/migrations/0007_proyectos.sql` (proyectos desde un mensaje, con búsqueda de opciones)
    8. `supabase/migrations/0008_matriz_y_proyectos.sql` (página principal: matriz urgente/importante y proyectos Trabajo/Personal)
    9. `supabase/migrations/0009_cuentas.sql` (cuentas/clientes, búsqueda de espacios con estatus de brokers, presentación y WhatsApp de la empresa)
+   10. `supabase/migrations/0010_empresa_desde_ajustes.sql` (conectar el WhatsApp de la empresa desde Ajustes)
 
    > Si ya corriste algunas, sigue desde la que te falta. No hay que repetir nada.
 
@@ -113,17 +114,16 @@ Anota para Vercel: `WAHA_API_URL` = URL del punto 2, `WAHA_API_KEY`. Nombre de l
 
 ### 3A.bis · Segundo número (WhatsApp de la empresa), opcional
 
-WAHA gratis solo maneja **un** número por servicio. Para el de la empresa crea **otro** servicio igual en el mismo proyecto de Railway:
+WAHA gratis solo maneja **un** número por servicio, así que el de la empresa necesita una **copia** del puente. Se hace una sola vez:
 
-1. **+ New → Docker Image** → `devlikeapro/waha`. Mismas variables que el primero (`WHATSAPP_DEFAULT_ENGINE=NOWEB`, `WAHA_API_KEY`, etc.). Puedes usar la misma clave o una nueva.
-2. Agrégale **su propio volumen** en `/local` (no compartas el del primero).
-3. **Settings → Networking → Generate Domain** (puerto 3000).
-4. En el dashboard de este WAHA crea la sesión `default` con **NOWEB** y el webhook apuntando a
-   `https://TU-APP.vercel.app/api/webhook/whatsapp?linea=empresa` (mismo secreto que el primero).
-5. En Vercel agrega `WAHA_EMPRESA_API_URL` = el dominio del punto 3 y, si usaste otra clave, `WAHA_EMPRESA_API_KEY`. Redeploy.
-6. En la app: **Ajustes → WhatsApp de la empresa** → nombre de sesión `default` → Guardar → escanea el QR con el teléfono de la empresa.
+1. Railway → abre tu proyecto → clic derecho (o los 3 puntitos) sobre el servicio de WAHA → **Duplicate**. La copia trae las mismas variables y un volumen nuevo vacío (así no pisa tu WhatsApp personal). Dale **Deploy** si te lo pide.
+2. En la copia → **Settings → Networking → Generate Domain** (puerto 3000). Copia esa dirección.
+3. En la app: **Ajustes → WhatsApp de la empresa** → pega la dirección → **Conectar** → escanea el QR desde el WhatsApp de la empresa (Dispositivos vinculados → Vincular un dispositivo).
 
+La app crea sola la sesión `default` con historial, su webhook (`?linea=empresa`) y una marca para reconocer que es la empresa. No hay que tocar Vercel ni el panel de WAHA.
 Con esto, los mensajes a brokers y contactos nuevos salen por el número de la empresa; tus notas y el bot siguen en el personal.
+
+> Opcional y más antiguo: en vez de pegar la dirección en Ajustes, puedes poner `WAHA_EMPRESA_API_URL` en Vercel. Si la copia usa otra clave, pon también `WAHA_EMPRESA_API_KEY`.
 
 ## Paso 3B · Puente con Evolution API en Railway (alternativa)
 

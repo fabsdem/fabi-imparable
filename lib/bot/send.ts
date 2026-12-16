@@ -5,16 +5,21 @@ import type { Linea, UserCtx, UserSettings } from '@/lib/types';
 import { claimMessage } from './db';
 import { botText } from './format';
 
-/** ¿Está configurado el WhatsApp de la empresa? (sesión guardada en Ajustes + WAHA_EMPRESA_API_URL en Vercel) */
-export function empresaConfigurada(s: Pick<UserSettings, 'wa_empresa_instance'>): boolean {
-  return !!s.wa_empresa_instance && !!env.wahaEmpresaUrl;
+/** Dirección del puente de la empresa: la guardada en Ajustes o, si no, WAHA_EMPRESA_API_URL de Vercel. */
+export function empresaUrl(s: Pick<UserSettings, 'wa_empresa_url'>): string | null {
+  return s.wa_empresa_url || env.wahaEmpresaUrl;
+}
+
+/** ¿Está configurado el WhatsApp de la empresa? (sesión + dirección del segundo puente) */
+export function empresaConfigurada(s: Pick<UserSettings, 'wa_empresa_instance' | 'wa_empresa_url'>): boolean {
+  return !!s.wa_empresa_instance && !!empresaUrl(s);
 }
 
 /** Cliente del WhatsApp indicado: el personal (el de siempre) o el de la empresa. */
 export function lineClient(s: UserSettings, linea: Linea = 'personal') {
   if (linea === 'empresa') {
     if (!empresaConfigurada(s)) throw new Error('El WhatsApp de la empresa no está configurado');
-    return wahaClient(s.wa_empresa_instance!, { url: env.wahaEmpresaUrl!, key: env.wahaEmpresaKey });
+    return wahaClient(s.wa_empresa_instance!, { url: empresaUrl(s)!, key: env.wahaEmpresaKey });
   }
   if (!s.wa_instance_name) throw new Error('La usuaria no tiene instancia de WhatsApp configurada');
   return whatsappClient(s.wa_provider, s.wa_instance_name);

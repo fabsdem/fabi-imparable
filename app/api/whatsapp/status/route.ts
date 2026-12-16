@@ -21,10 +21,10 @@ export async function GET(req: Request) {
   const campoEstado = empresa ? 'wa_empresa_estado' : 'wa_estado';
 
   if (!instancia) {
-    return NextResponse.json({ ok: true, estado: estadoActual, motivo: 'Escribe el nombre de la sesión y guarda los cambios.' });
+    return NextResponse.json({ ok: true, estado: estadoActual, motivo: empresa ? 'Pega la dirección del puente de la empresa y dale Conectar.' : 'Escribe el nombre de la sesión y guarda los cambios.' });
   }
   if (empresa && !empresaConfigurada(s)) {
-    return NextResponse.json({ ok: true, estado: estadoActual, motivo: 'Falta WAHA_EMPRESA_API_URL en Vercel (la dirección del segundo servicio de Railway).' });
+    return NextResponse.json({ ok: true, estado: estadoActual, motivo: 'Pega la dirección del puente de la empresa y dale Conectar.' });
   }
 
   try {
@@ -45,11 +45,13 @@ export async function GET(req: Request) {
   } catch (err) {
     console.error('[whatsapp/status]', err);
     const status = (err as { status?: number }).status;
-    const varKey = empresa ? 'WAHA_EMPRESA_API_KEY' : 'WAHA_API_KEY';
-    const varUrl = empresa ? 'WAHA_EMPRESA_API_URL' : 'WAHA_API_URL';
-    const motivo = status === 401 || status === 403
-      ? `El puente rechazó la clave. Revisa ${varKey} en Vercel (debe ser igual a la de Railway).`
-      : `No pude hablar con el puente. Revisa ${varUrl} en Vercel y que el servicio esté encendido.`;
+    const motivo = empresa
+      ? (status === 401 || status === 403
+        ? 'El puente de la empresa rechazó la clave: en Railway debe tener la misma WAHA_API_KEY que el original.'
+        : 'No pude hablar con el puente de la empresa. Revisa en Railway que esté encendido.')
+      : (status === 401 || status === 403
+        ? 'El puente rechazó la clave. Revisa WAHA_API_KEY en Vercel (debe ser igual a la de Railway).'
+        : 'No pude hablar con el puente. Revisa WAHA_API_URL en Vercel y que el servicio esté encendido.');
     return NextResponse.json({ ok: true, estado: estadoActual, motivo });
   }
 }

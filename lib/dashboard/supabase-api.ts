@@ -213,6 +213,10 @@ function baseApi(): DashboardApi {
       return backend<{ estado: UserSettings['wa_estado']; motivo: string | null }>(`/api/whatsapp/status${linea === 'empresa' ? '?linea=empresa' : ''}`);
     },
 
+    async conectarEmpresa(url) {
+      await backend('/api/whatsapp/empresa', { method: 'POST', body: JSON.stringify({ url }) });
+    },
+
     async getQrLinea(linea) {
       return backend<{ qrBase64: string } | { connected: true }>(`/api/whatsapp/qr${linea === 'empresa' ? '?linea=empresa' : ''}`);
     },

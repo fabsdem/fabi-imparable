@@ -48,9 +48,24 @@ async function textOf(ctx: UserCtx, ev: WaMessageEvent, ownNote: boolean): Promi
 }
 
 /** Punto de entrada del webhook ya autenticado. Nunca lanza: devuelve el resultado. */
-export async function processEvent(ev: WaEvent, linea: Linea = 'personal'): Promise<ProcessResult> {
+/**
+ * ¿Este evento viene del WhatsApp de la empresa aunque llegó sin ?linea=empresa?
+ * (un puente copiado en Railway conserva el webhook del original).
+ * Se reconoce por la metadata de la sesión o por el número conectado.
+ */
+export function esDeEmpresa(s: UserCtx['settings'], ev: Pick<WaEvent, 'ownerJid' | 'lineaMeta'>): boolean {
+  if (ev.lineaMeta === 'empresa') return true;
+  if (!ev.ownerJid) return false;
+  const personal = [s.wa_own_jid, s.wa_own_lid].some((o) => sameJid(o, ev.ownerJid));
+  const empresa = [s.wa_empresa_own_jid, s.wa_empresa_own_lid].some((o) => sameJid(o, ev.ownerJid));
+  return empresa && !personal;
+}
+
+export async function processEvent(ev: WaEvent, lineaParam: Linea = 'personal'): Promise<ProcessResult> {
+  let linea: Linea = lineaParam === 'empresa' || ev.lineaMeta === 'empresa' ? 'empresa' : 'personal';
   const ctx = await loadCtxByInstance(ev.provider, ev.instance, linea);
   if (!ctx) return 'sin_usuario';
+  if (linea === 'personal' && esDeEmpresa(ctx.settings, ev)) { linea = 'empresa'; ctx.linea = 'empresa'; }
   await learnOwnJid(ctx, ev);
 
   if (ev.type === 'connection') {

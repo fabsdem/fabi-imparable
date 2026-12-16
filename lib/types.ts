@@ -31,6 +31,8 @@ export interface UserSettings {
   wa_estado: 'desconectado' | 'esperando_qr' | 'conectado';
   // Migración 0009: WhatsApp de la empresa (segundo servicio WAHA)
   wa_empresa_instance?: string | null;
+  /** Dirección del segundo puente WAHA (https://xxxx.up.railway.app), guardada desde Ajustes */
+  wa_empresa_url?: string | null;
   wa_empresa_estado?: 'desconectado' | 'esperando_qr' | 'conectado';
   wa_empresa_own_jid?: string | null;
   wa_empresa_own_lid?: string | null;

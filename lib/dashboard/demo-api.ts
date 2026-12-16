@@ -221,6 +221,7 @@ export function demoApi(): DashboardApi {
     async updateCuenta(id, p) { Object.assign(data.cuentas.find((c) => c.id === id)!, p); emit(); },
     async addCuentaTask(cuentaId, titulo) { data.tasks.push(task({ titulo, primer_paso: titulo, cuenta_id: cuentaId, cuadrante: 'in' })); emit(); },
     async setOptionDisponible(id, disponible) { const o = opciones.find((x) => x.id === id); if (o) Object.assign(o, { disponible, disponible_sugerido: null }); emit(); },
+    async conectarEmpresa(url) { await wait(); Object.assign(data.settings, { wa_empresa_url: `https://${url.replace(/^https?:\/\//, '').split('/')[0]}`, wa_empresa_instance: 'default', wa_empresa_estado: 'esperando_qr' }); emit(); },
     async getQrLinea() { await wait(); return { connected: true as const }; },
     async updateProject(id, p) { Object.assign(data.projects.find((x) => x.id === id)!, p); emit(); },
     async getQr() { await wait(); return { connected: true as const }; },
